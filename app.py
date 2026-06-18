@@ -8,10 +8,10 @@ from datetime import datetime
 from collections import deque
 import re
 import os
-
+ 
 app = Flask(__name__, static_folder="templates")
 CORS(app)
-
+ 
 price_store = {
     "prompt": deque(maxlen=500),
     "next": deque(maxlen=500),
@@ -20,12 +20,12 @@ price_store = {
     "last_update": None,
     "error": None,
 }
-
+ 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "Accept-Language": "en-GB,en;q=0.5",
 }
-
+ 
 def try_tradingview():
     try:
         payload = {
@@ -50,9 +50,9 @@ def try_tradingview():
                 result["source"] = "TradingView"
                 return result
     except Exception as e:
-        print(f"TradingView error: {e}")
+        print(f"TradingView error: {e}", flush=True)
     return None
-
+ 
 def try_barchart():
     try:
         url = "https://www.barchart.com/proxies/core-api/v1/quotes/get"
@@ -75,10 +75,12 @@ def try_barchart():
             if result:
                 result["source"] = "Barchart"
                 return result
+        else:
+            print(f"Barchart status: {r.status_code}", flush=True)
     except Exception as e:
-        print(f"Barchart error: {e}")
+        print(f"Barchart error: {e}", flush=True)
     return None
-
+ 
 def try_investing():
     try:
         url = "https://www.investing.com/commodities/london-gas-oil"
@@ -94,11 +96,14 @@ def try_investing():
                         price = float(price_text)
                         if 400 < price < 3000:
                             return {"prompt": {"price": price}, "source": "Investing.com"}
+        else:
+            print(f"Investing.com status: {r.status_code}", flush=True)
     except Exception as e:
-        print(f"Investing.com error: {e}")
+        print(f"Investing.com error: {e}", flush=True)
     return None
-
+ 
 def fetch_prices():
+    print("Fetching prices...", flush=True)
     for name, fn in [("TradingView", try_tradingview), ("Barchart", try_barchart), ("Investing.com", try_investing)]:
         try:
             result = fn()
@@ -112,14 +117,15 @@ def fetch_prices():
                 price_store["source"] = result.get("source", name)
                 price_store["last_update"] = ts
                 price_store["error"] = None
-                print(f"[{ts}] OK {name}: {result.get('prompt', {}).get('price', 'N/A')}")
+                print(f"[{ts}] OK {name}: {result.get('prompt', {}).get('price', 'N/A')}", flush=True)
                 return True
         except Exception as e:
-            print(f"[{name}] Error: {e}")
+            print(f"[{name}] Error: {e}", flush=True)
     price_store["status"] = "error"
     price_store["error"] = "All sources failed"
+    print("All price sources failed", flush=True)
     return False
-
+ 
 def calculate_signal(prices):
     if len(prices) < 5:
         return {"label": "Loading", "direction": "neutral", "confidence": 0, "detail": "Building data...", "recommendation": "Gathering price data..."}
@@ -145,23 +151,23 @@ def calculate_signal(prices):
         direction = "bearish"
         rec = "⏳ Market trending down — consider waiting before triggering"
     return {"label": label, "direction": direction, "confidence": round(confidence), "detail": f"{'Rising' if diff>=0 else 'Falling'} ${abs(diff):.2f} over session · Vol: ${vol:.2f}/tick", "recommendation": rec, "volatility": round(vol, 2)}
-
+ 
 def price_loop():
     while True:
         try:
             fetch_prices()
         except Exception as e:
-            print(f"Loop error: {e}")
+            print(f"Loop error: {e}", flush=True)
         time.sleep(30)
-
+ 
 @app.route("/")
 def dashboard():
     return send_from_directory("templates", "index.html")
-
+ 
 @app.route("/health")
 def health():
     return jsonify({"status": "Nepal Trading Intelligence Backend", "price_status": price_store["status"], "source": price_store["source"], "last_update": price_store["last_update"], "prompt_ticks": len(price_store["prompt"]), "next_ticks": len(price_store["next"])})
-
+ 
 @app.route("/prices")
 def get_prices():
     prompt_list = list(price_store["prompt"])
@@ -170,15 +176,15 @@ def get_prices():
     latest_next = next_list[-1] if next_list else None
     spread = round(latest_prompt["price"] - latest_next["price"], 2) if latest_prompt and latest_next else None
     return jsonify({"status": price_store["status"], "source": price_store["source"], "last_update": price_store["last_update"], "prompt": {**(latest_prompt or {}), "signal": calculate_signal(price_store["prompt"]), "history": [p["price"] for p in prompt_list[-60:]]}, "next": {**(latest_next or {}), "signal": calculate_signal(price_store["next"]), "history": [p["price"] for p in next_list[-60:]]}, "spread": spread, "spread_avg": 12.50, "tick_count": len(prompt_list)})
-
+ 
 @app.route("/signal")
 def get_signal():
     return jsonify(calculate_signal(price_store["prompt"]))
-
-if __name__ == "__main__":
-    print("Starting Nepal Trading Intelligence Backend...")
-    fetch_prices()
-    t = threading.Thread(target=price_loop, daemon=True)
-    t.start()
-    port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=False)
+ 
+# ── THIS IS THE KEY FIX ──────────────────────────────────────────────────────
+# Gunicorn skips __main__ so we start the background thread at module level
+print("Nepal Trading Intelligence Backend starting...", flush=True)
+fetch_prices()
+_thread = threading.Thread(target=price_loop, daemon=True)
+_thread.start()
+print("Price loop started.", flush=True)
