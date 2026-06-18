@@ -499,78 +499,35 @@ function initDashboard() {
 async function fetchPrices() {
   refreshCountdown = 60;
 
-  // Try backend first if configured
-  if (BACKEND_URL) {
-    try {
-      const r = await fetch(`${BACKEND_URL}/prices`, { timeout: 8000 });
-      if (r.ok) {
-        const d = await r.json();
-        if (d.prompt && d.prompt.price) {
-          updatePrice('jul', {
-            price: d.prompt.price,
-            open: d.prompt.open,
-            high: d.prompt.high,
-            low: d.prompt.low,
-            change: d.prompt.change,
-          });
-          // Apply backend signal directly
-          if (d.prompt.signal) applyBackendSignal('jul', d.prompt.signal);
-          setStatus('live', `Live · ${d.source} · via Nepal Backend`);
-
-          if (d.next && d.next.price) {
-            updatePrice('aug', { price: d.next.price, open: d.next.open, high: d.next.high, low: d.next.low });
-          } else simulateAug();
-
-          updateSpread();
-          return;
-        }
-      }
-    } catch(e) {
-      console.log('Backend unreachable, falling back to TradingView');
-    }
-  }
-
-  // Fallback: try TradingView scanner directly
-  const contracts = getContracts();
   try {
-    const body = JSON.stringify({
-      symbols: { tickers: [contracts.promptCode, contracts.nextCode], query: { types: [] } },
-      columns: ["close","open","high","low","change","change_abs"]
-    });
-    const r = await fetch("https://scanner.tradingview.com/global/scan", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body
-    });
-    const d = await r.json();
-
-    let julData = null, augData = null;
-    if (d.data && d.data.length > 0) {
-      d.data.forEach(item => {
-        if (!item.d || !item.d[0]) return;
-        const [close, open, high, low, change, change_abs] = item.d;
-        const obj = { price: close, open, high, low, change, change_abs };
-        if (item.s === contracts.promptCode) julData = obj;
-        else if (item.s === contracts.nextCode) augData = obj;
-      });
+    const r = await fetch(`${BACKEND_URL}/prices`);
+    if (r.ok) {
+      const d = await r.json();
+      if (d.prompt && d.prompt.price) {
+        updatePrice('jul', {
+          price: d.prompt.price,
+          open: d.prompt.open,
+          high: d.prompt.high,
+          low: d.prompt.low,
+          change: d.prompt.change,
+        });
+        if (d.prompt.signal) applyBackendSignal('jul', d.prompt.signal);
+        if (d.next && d.next.price) {
+          updatePrice('aug', { price: d.next.price, open: d.next.open, high: d.next.high, low: d.next.low });
+        } else simulateAug();
+        setStatus('live', `Live · ${d.source || 'Nepal Backend'} · ${d.tick_count || 0} ticks`);
+        updateSpread();
+        return;
+      }
     }
-
-    if (julData && julData.price) {
-      updatePrice('jul', julData);
-      setStatus('live', 'Live · TradingView Scanner');
-    } else {
-      simulatePrice('jul');
-      setStatus('simulated');
-    }
-    if (augData && augData.price) updatePrice('aug', augData);
-    else simulateAug();
-
   } catch(e) {
-    simulatePrice('jul');
-    simulateAug();
-    setStatus('simulated');
+    console.log('Backend error:', e);
   }
 
+  // Backend failed — simulate
+  simulatePrice('jul');
+  simulateAug();
+  setStatus('simulated');
   updateSpread();
 }
 
