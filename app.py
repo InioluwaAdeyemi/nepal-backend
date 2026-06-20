@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, jsonify, send_from_directory, request
 from flask_cors import CORS
 import requests
 from bs4 import BeautifulSoup
@@ -8,10 +8,10 @@ from datetime import datetime
 from collections import deque
 import re
 import os
- 
+
 app = Flask(__name__, static_folder="templates")
 CORS(app)
- 
+
 price_store = {
     "prompt": deque(maxlen=500),
     "next": deque(maxlen=500),
@@ -20,12 +20,12 @@ price_store = {
     "last_update": None,
     "error": None,
 }
- 
+
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "Accept-Language": "en-GB,en;q=0.5",
 }
- 
+
 def try_tradingview():
     try:
         payload = {
@@ -52,7 +52,7 @@ def try_tradingview():
     except Exception as e:
         print(f"TradingView error: {e}", flush=True)
     return None
- 
+
 def try_barchart():
     try:
         url = "https://www.barchart.com/proxies/core-api/v1/quotes/get"
@@ -80,7 +80,7 @@ def try_barchart():
     except Exception as e:
         print(f"Barchart error: {e}", flush=True)
     return None
- 
+
 def try_investing():
     try:
         url = "https://www.investing.com/commodities/london-gas-oil"
@@ -101,7 +101,7 @@ def try_investing():
     except Exception as e:
         print(f"Investing.com error: {e}", flush=True)
     return None
- 
+
 def fetch_prices():
     print("Fetching prices...", flush=True)
     for name, fn in [("TradingView", try_tradingview), ("Barchart", try_barchart), ("Investing.com", try_investing)]:
@@ -125,7 +125,7 @@ def fetch_prices():
     price_store["error"] = "All sources failed"
     print("All price sources failed", flush=True)
     return False
- 
+
 def calculate_signal(prices):
     if len(prices) < 5:
         return {"label": "Loading", "direction": "neutral", "confidence": 0, "detail": "Building data...", "recommendation": "Gathering price data..."}
@@ -151,7 +151,7 @@ def calculate_signal(prices):
         direction = "bearish"
         rec = "⏳ Market trending down — consider waiting before triggering"
     return {"label": label, "direction": direction, "confidence": round(confidence), "detail": f"{'Rising' if diff>=0 else 'Falling'} ${abs(diff):.2f} over session · Vol: ${vol:.2f}/tick", "recommendation": rec, "volatility": round(vol, 2)}
- 
+
 def price_loop():
     while True:
         try:
@@ -159,15 +159,15 @@ def price_loop():
         except Exception as e:
             print(f"Loop error: {e}", flush=True)
         time.sleep(30)
- 
+
 @app.route("/")
 def dashboard():
     return send_from_directory("templates", "index.html")
- 
+
 @app.route("/health")
 def health():
     return jsonify({"status": "Nepal Trading Intelligence Backend", "price_status": price_store["status"], "source": price_store["source"], "last_update": price_store["last_update"], "prompt_ticks": len(price_store["prompt"]), "next_ticks": len(price_store["next"])})
- 
+
 @app.route("/prices")
 def get_prices():
     prompt_list = list(price_store["prompt"])
@@ -176,11 +176,11 @@ def get_prices():
     latest_next = next_list[-1] if next_list else None
     spread = round(latest_prompt["price"] - latest_next["price"], 2) if latest_prompt and latest_next else None
     return jsonify({"status": price_store["status"], "source": price_store["source"], "last_update": price_store["last_update"], "prompt": {**(latest_prompt or {}), "signal": calculate_signal(price_store["prompt"]), "history": [p["price"] for p in prompt_list[-60:]]}, "next": {**(latest_next or {}), "signal": calculate_signal(price_store["next"]), "history": [p["price"] for p in next_list[-60:]]}, "spread": spread, "spread_avg": 12.50, "tick_count": len(prompt_list)})
- 
+
 @app.route("/signal")
 def get_signal():
     return jsonify(calculate_signal(price_store["prompt"]))
- 
+
 # ── THIS IS THE KEY FIX ──────────────────────────────────────────────────────
 # Gunicorn skips __main__ so we start the background thread at module level
 print("Nepal Trading Intelligence Backend starting...", flush=True)
@@ -188,3 +188,29 @@ fetch_prices()
 _thread = threading.Thread(target=price_loop, daemon=True)
 _thread.start()
 print("Price loop started.", flush=True)
+
+# ── DEAL PERSISTENCE ──────────────────────────────────────────────────────────
+import json
+
+DEALS_FILE = "/tmp/nepal_deals.json"
+
+@app.route("/deals", methods=["GET"])
+def get_deals():
+    try:
+        if os.path.exists(DEALS_FILE):
+            with open(DEALS_FILE, "r") as f:
+                return jsonify(json.load(f))
+    except Exception as e:
+        print(f"Load deals error: {e}", flush=True)
+    return jsonify({"deals": []})
+
+@app.route("/deals", methods=["POST"])
+def save_deals():
+    try:
+        data = request.get_json()
+        with open(DEALS_FILE, "w") as f:
+            json.dump(data, f)
+        return jsonify({"status": "saved"})
+    except Exception as e:
+        print(f"Save deals error: {e}", flush=True)
+        return jsonify({"status": "error"}), 500
