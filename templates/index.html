@@ -334,7 +334,7 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
         </div>
         <div id="trigger-log-wrap" style="display:none;" class="card mb16">
           <div style="font-size:13px;font-weight:600;margin-bottom:12px;">Trigger Log</div>
-          <table class="log-table"><thead><tr><th>#</th><th>Volume (MT)</th><th>Price ($/MT)</th><th>Value ($)</th><th></th></tr></thead>
+          <table class="log-table"><thead><tr><th>#</th><th>Volume (MT)</th><th>Trigger Price</th><th>Roll Cost</th><th>All-in Cost</th><th>Value ($)</th><th></th></tr></thead>
           <tbody id="trigger-log"></tbody></table>
         </div>
         <div id="roll-log-wrap" style="display:none;" class="card">
@@ -391,13 +391,10 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
 
 <script>
 // ─── BACKEND CONFIG ──────────────────────────────────────────────────────────
-// Once deployed, replace this with your Railway/Render URL
-// e.g. "https://nepal-backend.up.railway.app"
-// Leave as empty string to use simulated prices
 const BACKEND_URL = "https://web-production-31d7f.up.railway.app";
-
-// ─── STATE ─────────────────────────────────────────────────────────────────
 const PASSWORD = "nepal2026";
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
 let deals = [];
 let activeDealId = null;
 let premiumRows = [];
@@ -409,40 +406,66 @@ let liveStatus = "connecting";
 let refreshCountdown = 60;
 let countdownTimer = null;
 let fetchTimer = null;
+let currentLivePrice = null;  // tracks live price for auto-population
 
-// Contract month codes (futures month codes)
+// ─── PERSISTENCE ─────────────────────────────────────────────────────────────
+function saveDeals() {
+  try {
+    fetch(`${BACKEND_URL}/deals`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deals })
+    });
+  } catch(e) { console.log('Save error:', e); }
+}
+
+async function loadDeals() {
+  try {
+    const r = await fetch(`${BACKEND_URL}/deals`);
+    if (r.ok) {
+      const d = await r.json();
+      if (d.deals && d.deals.length > 0) {
+        deals = d.deals;
+        activeDealId = deals[deals.length - 1].id;
+        updateActiveBadge();
+        renderDealChips();
+      }
+    }
+  } catch(e) { console.log('Load error:', e); }
+}
+
+// ─── CONTRACT MONTHS ──────────────────────────────────────────────────────────
 const MONTH_CODES = ['F','G','H','J','K','M','N','Q','U','V','X','Z'];
 const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 function getContracts() {
   const now = new Date();
-  const m = now.getMonth(); // 0-indexed
+  const m = now.getMonth();
   const d = now.getDate();
-  // Futures roll ~7th of the month
   let promptIdx = d >= 7 ? (m + 1) % 12 : m;
   let nextIdx = (promptIdx + 1) % 12;
   const year = now.getFullYear();
   const promptYear = promptIdx < m ? year + 1 : year;
   const nextYear = nextIdx < promptIdx ? promptYear + 1 : promptYear;
   return {
-    prompt: MONTH_NAMES[promptIdx],
-    next: MONTH_NAMES[nextIdx],
+    prompt: MONTH_NAMES[promptIdx], next: MONTH_NAMES[nextIdx],
     promptCode: `ICEEUR:ULS${MONTH_CODES[promptIdx]}${promptYear}`,
     nextCode: `ICEEUR:ULS${MONTH_CODES[nextIdx]}${nextYear}`,
-    promptYear, nextYear
   };
 }
 
-// ─── LOGIN ──────────────────────────────────────────────────────────────────
+// ─── LOGIN ────────────────────────────────────────────────────────────────────
 document.getElementById('pw-input').addEventListener('keydown', e => { if(e.key==='Enter') tryLogin(); });
 
 function tryLogin() {
   const pw = document.getElementById('pw-input').value;
   if (pw === PASSWORD) {
     document.getElementById('login').style.display = 'none';
-    document.getElementById('app').style.display = 'flex';
-    document.getElementById('app').style.flexDirection = 'column';
+    const app = document.getElementById('app');
+    app.style.display = 'flex';
+    app.style.flexDirection = 'column';
     initDashboard();
+    loadDeals();
   } else {
     document.getElementById('login-error').style.display = 'block';
     document.getElementById('pw-input').value = '';
@@ -458,23 +481,21 @@ function signOut() {
   clearInterval(countdownTimer);
 }
 
-// ─── TABS ──────────────────────────────────────────────────────────────────
+// ─── TABS ─────────────────────────────────────────────────────────────────────
 function switchTab(name, btn) {
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
   btn.classList.add('active');
-  const panel = document.getElementById('panel-'+name);
-  panel.classList.add('active');
+  document.getElementById('panel-'+name).classList.add('active');
   if (name==='trigger') renderTriggerPanel();
   if (name==='profit') renderProfitPanel();
   if (name==='deal') renderDealChips();
 }
 
-// ─── MARKET MONITOR ─────────────────────────────────────────────────────────
+// ─── MARKET MONITOR ──────────────────────────────────────────────────────────
 function initDashboard() {
   const contracts = getContracts();
   const day = new Date().getDay();
-
   document.getElementById('contract-label').textContent = `Prompt: ${contracts.prompt} ICE · Next: ${contracts.next} ICE`;
   document.getElementById('prompt-label').textContent = `${contracts.prompt} ICE Gasoil`;
   document.getElementById('next-label').textContent = `${contracts.next} ICE Gasoil`;
@@ -486,7 +507,6 @@ function initDashboard() {
     document.getElementById('market-content').style.display = 'none';
     return;
   }
-
   fetchPrices();
   fetchTimer = setInterval(fetchPrices, 60000);
   countdownTimer = setInterval(() => {
@@ -498,62 +518,43 @@ function initDashboard() {
 
 async function fetchPrices() {
   refreshCountdown = 60;
-
   try {
     const r = await fetch(`${BACKEND_URL}/prices`);
     if (r.ok) {
       const d = await r.json();
       if (d.prompt && d.prompt.price) {
-        updatePrice('jul', {
-          price: d.prompt.price,
-          open: d.prompt.open,
-          high: d.prompt.high,
-          low: d.prompt.low,
-          change: d.prompt.change,
-        });
+        currentLivePrice = d.prompt.price;
+        updatePrice('jul', { price: d.prompt.price, open: d.prompt.open, high: d.prompt.high, low: d.prompt.low, change: d.prompt.change });
         if (d.prompt.signal) applyBackendSignal('jul', d.prompt.signal);
-        if (d.next && d.next.price) {
-          updatePrice('aug', { price: d.next.price, open: d.next.open, high: d.next.high, low: d.next.low });
-        } else simulateAug();
-        setStatus('live', `Live · ${d.source || 'Nepal Backend'} · ${d.tick_count || 0} ticks`);
+        if (d.next && d.next.price) updatePrice('aug', { price: d.next.price });
+        else simulateAug();
+        setStatus('live', `Live · ${d.source || 'Backend'} · ${d.tick_count || 0} ticks`);
         updateSpread();
+        // Auto-update trigger panel projection with live price
+        autoUpdateLiveProjection();
         return;
       }
     }
-  } catch(e) {
-    console.log('Backend error:', e);
-  }
-
-  // Backend failed — simulate
+  } catch(e) { console.log('Fetch error:', e); }
   simulatePrice('jul');
   simulateAug();
   setStatus('simulated');
   updateSpread();
 }
 
-function applyBackendSignal(leg, signal) {
-  const sigEl = document.getElementById(`${leg}-signal`);
-  const momEl = document.getElementById(`${leg}-momentum`);
-  const detEl = document.getElementById(`${leg}-signal-detail`);
-
-  const color = signal.direction === 'bullish' ? 'var(--green)' :
-                signal.direction === 'bearish' ? 'var(--red)' : 'var(--muted)';
-  const icon = signal.direction === 'bullish' ? '▲' :
-               signal.direction === 'bearish' ? '▼' : '➡️';
-
-  if (sigEl) {
-    sigEl.textContent = `${icon} ${signal.label} (${signal.confidence}%)`;
-    sigEl.style.background = `${color}22`;
-    sigEl.style.border = `1px solid ${color}44`;
-    sigEl.style.color = color;
+function autoUpdateLiveProjection() {
+  if (!currentLivePrice) return;
+  const deal = deals.find(d => d.id === activeDealId);
+  if (!deal) return;
+  // Auto-populate projection with live price
+  const projInput = document.getElementById('proj-price');
+  if (projInput && !projInput.dataset.manualOverride) {
+    projInput.value = currentLivePrice.toFixed(2);
+    updateProjection();
   }
-  if (momEl) {
-    const mom = signal.volatility < 0.5 ? 'Low Vol' : signal.volatility < 1.5 ? 'Moderate Vol' : 'High Vol';
-    momEl.textContent = `⚡ ${mom}`;
-  }
-  if (detEl) {
-    detEl.textContent = signal.recommendation || signal.detail || '';
-  }
+  // Update live price display on trigger panel
+  const liveEl = document.getElementById('live-price-display');
+  if (liveEl) liveEl.textContent = `$${currentLivePrice.toFixed(2)}`;
 }
 
 function updatePrice(leg, data) {
@@ -562,76 +563,77 @@ function updatePrice(leg, data) {
   const prev = parseFloat(el.dataset.price || data.price);
   el.textContent = `$${data.price.toFixed(2)}`;
   el.style.color = data.price >= prev ? 'var(--green)' : 'var(--red)';
-  setTimeout(() => { el.style.color = 'var(--text)'; }, 1000);
+  setTimeout(() => { el.style.color = 'var(--text)'; }, 1500);
   el.dataset.price = data.price;
 
   if (leg === 'jul') {
-    julHistory.push(data.price);
+    julHistory.push({ price: data.price, ts: new Date().toLocaleTimeString() });
     if (julHistory.length > 60) julHistory.shift();
-
     if (data.open) {
       document.getElementById('jul-ohlc').style.display = 'flex';
-      document.getElementById('jul-open').textContent = `$${data.open.toFixed(2)}`;
-      document.getElementById('jul-high').textContent = `$${(data.high||data.price).toFixed(2)}`;
-      document.getElementById('jul-low').textContent = `$${(data.low||data.price).toFixed(2)}`;
-      const chg = data.change_abs || (data.price - data.open);
+      document.getElementById('jul-open').textContent = `$${parseFloat(data.open).toFixed(2)}`;
+      document.getElementById('jul-high').textContent = `$${parseFloat(data.high||data.price).toFixed(2)}`;
+      document.getElementById('jul-low').textContent = `$${parseFloat(data.low||data.price).toFixed(2)}`;
+      const chg = data.change || (data.price - data.open);
       const chgEl = document.getElementById('jul-change');
-      chgEl.textContent = `${chg>=0?'+':''}${chg.toFixed(2)}`;
+      chgEl.textContent = `${chg>=0?'+':''}${parseFloat(chg).toFixed(2)}`;
       chgEl.style.color = chg >= 0 ? 'var(--green)' : 'var(--red)';
     }
-    updateSignal('jul', julHistory);
+    updateSignal('jul', julHistory.map(h=>h.price));
     drawChart('chart-jul', julHistory);
   } else {
-    augHistory.push(data.price);
+    augHistory.push({ price: data.price, ts: new Date().toLocaleTimeString() });
     if (augHistory.length > 60) augHistory.shift();
-    updateSignal('aug', augHistory);
+    updateSignal('aug', augHistory.map(h=>h.price));
     drawChart('chart-aug', augHistory);
   }
 }
 
 function simulatePrice(leg) {
-  const base = parseFloat(document.getElementById(`${leg}-price`).dataset.price || '1038.50');
+  const el = document.getElementById(`${leg}-price`);
+  const base = parseFloat(el?.dataset.price || '858.50');
   const n = +(base + (Math.random() - 0.48) * 2.5).toFixed(2);
   updatePrice(leg, { price: n });
   document.getElementById('sim-warning').style.display = 'block';
 }
 
 function simulateAug() {
-  const julP = parseFloat(document.getElementById('jul-price').dataset.price || '1038.50');
+  const julP = parseFloat(document.getElementById('jul-price').dataset.price || '858.50');
   const base = parseFloat(document.getElementById('aug-price').dataset.price || String(julP - 12.5));
-  const n = +(base + (Math.random() - 0.48) * 2.0).toFixed(2);
-  updatePrice('aug', { price: n });
+  updatePrice('aug', { price: +(base + (Math.random() - 0.48) * 2.0).toFixed(2) });
 }
 
-function updateSignal(leg, history) {
-  if (history.length < 5) return;
-  const recent = history.slice(-10);
-  const early = recent.slice(0, Math.floor(recent.length/2));
-  const late = recent.slice(Math.floor(recent.length/2));
-  const avgE = early.reduce((a,b)=>a+b,0)/early.length;
-  const avgL = late.reduce((a,b)=>a+b,0)/late.length;
+function applyBackendSignal(leg, signal) {
+  const sigEl = document.getElementById(`${leg}-signal`);
+  const momEl = document.getElementById(`${leg}-momentum`);
+  const detEl = document.getElementById(`${leg}-signal-detail`);
+  const color = signal.direction==='bullish'?'var(--green)':signal.direction==='bearish'?'var(--red)':'var(--muted)';
+  const icon = signal.direction==='bullish'?'▲':signal.direction==='bearish'?'▼':'➡️';
+  if (sigEl) { sigEl.textContent=`${icon} ${signal.label} (${signal.confidence}%)`; sigEl.style.background=`${color}22`; sigEl.style.border=`1px solid ${color}44`; sigEl.style.color=color; }
+  if (momEl) { const v=signal.volatility||0; momEl.textContent=`⚡ ${v<0.5?'Low Vol':v<1.5?'Moderate Vol':'High Vol'}`; }
+  if (detEl) detEl.textContent = signal.recommendation || signal.detail || '';
+}
+
+function updateSignal(leg, prices) {
+  if (prices.length < 5) return;
+  const recent = prices.slice(-10);
+  const mid = Math.floor(recent.length/2);
+  const avgE = recent.slice(0,mid).reduce((a,b)=>a+b,0)/mid;
+  const avgL = recent.slice(mid).reduce((a,b)=>a+b,0)/(recent.length-mid);
   const diff = avgL - avgE;
   const vols = recent.map((v,i)=>i>0?Math.abs(v-recent[i-1]):0).slice(1);
   const vol = vols.reduce((a,b)=>a+b,0)/vols.length;
-
   let label, color, icon;
-  if (Math.abs(diff) < 0.3) { label='Neutral'; color='var(--muted)'; icon='➡️'; }
-  else if (diff > 0) { label='Bullish'; color='var(--green)'; icon='▲'; }
-  else { label='Bearish'; color='var(--red)'; icon='▼'; }
-
-  const mom = vol < 0.1 ? 'Weak' : vol < 0.5 ? 'Moderate' : 'Strong';
-  const sigEl = document.getElementById(`${leg}-signal`);
-  const momEl = document.getElementById(`${leg}-momentum`);
-  if (sigEl) {
-    sigEl.textContent = `${icon} ${label}`;
-    sigEl.style.background = `${color}22`;
-    sigEl.style.border = `1px solid ${color}44`;
-    sigEl.style.color = color;
-  }
-  if (leg === 'jul') {
-    if (momEl) { momEl.textContent = `⚡ ${mom}`; }
-    const det = document.getElementById('jul-signal-detail');
-    if (det) det.textContent = `${diff>=0?'Rising':'Falling'} ${Math.abs(diff).toFixed(2)} over session · Volatility: ${vol.toFixed(2)}/tick`;
+  if (Math.abs(diff)<0.3){label='Neutral';color='var(--muted)';icon='➡️';}
+  else if(diff>0){label='Bullish';color='var(--green)';icon='▲';}
+  else{label='Bearish';color='var(--red)';icon='▼';}
+  const sigEl=document.getElementById(`${leg}-signal`);
+  const momEl=document.getElementById(`${leg}-momentum`);
+  if(sigEl){sigEl.textContent=`${icon} ${label}`;sigEl.style.background=`${color}22`;sigEl.style.border=`1px solid ${color}44`;sigEl.style.color=color;}
+  if(leg==='jul'){
+    if(momEl) momEl.textContent=`⚡ ${vol<0.1?'Weak':vol<0.5?'Moderate':'Strong'}`;
+    const det=document.getElementById('jul-signal-detail');
+    if(det) det.textContent=`${diff>=0?'Rising':'Falling'} $${Math.abs(diff).toFixed(2)} over session · Vol: $${vol.toFixed(2)}/tick`;
   }
 }
 
@@ -641,14 +643,12 @@ function updateSpread() {
   if (!julP || !augP) return;
   const spread = (julP - augP).toFixed(2);
   const avg = 12.50;
-  const pct = Math.round(((parseFloat(spread) - avg) / avg) * 100);
+  const pct = Math.round(((parseFloat(spread)-avg)/avg)*100);
   document.getElementById('spread-val').textContent = `$${spread}`;
   const pctEl = document.getElementById('spread-pct');
   pctEl.textContent = `${pct>=0?'+':''}${pct}%`;
-  pctEl.style.color = pct > 0 ? 'var(--green)' : 'var(--red)';
-  const noteEl = document.getElementById('spread-note');
-  noteEl.textContent = pct > 15 ? '⚠️ Spread elevated — consider locking roll cost' :
-                       pct < -10 ? '✅ Spread compressed — favourable to roll' : 'Spread near average';
+  pctEl.style.color = pct>0?'var(--green)':'var(--red)';
+  document.getElementById('spread-note').textContent = pct>15?'⚠️ Spread elevated — consider locking roll cost':pct<-10?'✅ Spread compressed — favourable to roll':'Spread near average';
 }
 
 function setStatus(s, customText) {
@@ -657,76 +657,83 @@ function setStatus(s, customText) {
   const text = document.getElementById('status-text');
   const src = document.getElementById('source-label');
   const simWarn = document.getElementById('sim-warning');
-  if (s === 'live') {
-    dot.style.background = 'var(--green)';
-    text.textContent = customText || 'Live · ICE LS Gasoil';
-    text.style.color = 'var(--green)';
-    if (src) src.style.color = 'var(--green)';
-    if (simWarn) simWarn.style.display = 'none';
-  } else if (s === 'simulated') {
-    dot.style.background = 'var(--amber)';
-    text.textContent = customText || 'Simulated · No live feed connected';
-    text.style.color = 'var(--amber)';
-    if (src) src.style.color = 'var(--amber)';
-    if (simWarn) simWarn.style.display = 'block';
+  if (s==='live') {
+    dot.style.background='var(--green)'; text.textContent=customText||'Live'; text.style.color='var(--green)';
+    if(src) src.style.color='var(--green)'; if(simWarn) simWarn.style.display='none';
+  } else if(s==='simulated') {
+    dot.style.background='var(--amber)'; text.textContent=customText||'Simulated'; text.style.color='var(--amber)';
+    if(src) src.style.color='var(--amber)'; if(simWarn) simWarn.style.display='block';
   } else {
-    dot.style.background = 'var(--muted)';
-    text.textContent = 'Connecting...';
-    text.style.color = 'var(--muted)';
+    dot.style.background='var(--muted)'; text.textContent='Connecting...'; text.style.color='var(--muted)';
   }
 }
 
-// ─── MINI CHART ──────────────────────────────────────────────────────────────
+// ─── CHART WITH HOVER ────────────────────────────────────────────────────────
 function drawChart(canvasId, data) {
   const canvas = document.getElementById(canvasId);
   if (!canvas || data.length < 2) return;
   const ctx = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height, pad = 4;
   ctx.clearRect(0, 0, w, h);
-  const min = Math.min(...data) - 0.5;
-  const max = Math.max(...data) + 0.5;
-  const x = i => pad + (i / (data.length-1)) * (w - 2*pad);
-  const y = v => pad + ((max-v)/(max-min)) * (h - 2*pad);
-  const isUp = data[data.length-1] >= data[0];
-  const color = isUp ? '#69C742' : '#FF6B6B';
-
-  // Area fill
+  const prices = data.map(d=>d.price||d);
+  const min = Math.min(...prices)-0.5, max = Math.max(...prices)+0.5;
+  const x = i => pad + (i/(data.length-1))*(w-2*pad);
+  const y = v => pad + ((max-v)/(max-min))*(h-2*pad);
+  const isUp = prices[prices.length-1] >= prices[0];
+  const color = isUp?'#69C742':'#FF6B6B';
+  // Area
   const grad = ctx.createLinearGradient(0,0,0,h);
-  grad.addColorStop(0, color+'55');
-  grad.addColorStop(1, color+'00');
-  ctx.beginPath();
-  ctx.moveTo(x(0), h);
-  ctx.lineTo(x(0), y(data[0]));
-  data.forEach((v,i) => ctx.lineTo(x(i), y(v)));
-  ctx.lineTo(x(data.length-1), h);
-  ctx.closePath();
-  ctx.fillStyle = grad;
-  ctx.fill();
-
+  grad.addColorStop(0,color+'55'); grad.addColorStop(1,color+'00');
+  ctx.beginPath(); ctx.moveTo(x(0),h); ctx.lineTo(x(0),y(prices[0]));
+  prices.forEach((v,i)=>ctx.lineTo(x(i),y(v)));
+  ctx.lineTo(x(prices.length-1),h); ctx.closePath(); ctx.fillStyle=grad; ctx.fill();
   // Line
-  ctx.beginPath();
-  ctx.moveTo(x(0), y(data[0]));
-  data.forEach((v,i) => ctx.lineTo(x(i), y(v)));
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1.5;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-
+  ctx.beginPath(); ctx.moveTo(x(0),y(prices[0]));
+  prices.forEach((v,i)=>ctx.lineTo(x(i),y(v)));
+  ctx.strokeStyle=color; ctx.lineWidth=1.5; ctx.lineJoin='round'; ctx.stroke();
   // End dot
-  ctx.beginPath();
-  ctx.arc(x(data.length-1), y(data[data.length-1]), 3, 0, Math.PI*2);
-  ctx.fillStyle = color;
-  ctx.fill();
+  ctx.beginPath(); ctx.arc(x(prices.length-1),y(prices[prices.length-1]),3,0,Math.PI*2); ctx.fillStyle=color; ctx.fill();
+
+  // Store data for hover
+  canvas._chartData = data;
+  canvas._chartMeta = { min, max, pad, w, h };
 }
+
+// Hover tooltips on charts
+document.addEventListener('DOMContentLoaded', () => {
+  ['chart-jul','chart-aug'].forEach(id => {
+    const canvas = document.getElementById(id);
+    if (!canvas) return;
+    const tooltip = document.createElement('div');
+    tooltip.style.cssText = 'position:absolute;background:#1E2D3D;border:1px solid #2A3F55;color:#E8EDF2;padding:4px 10px;border-radius:6px;font-size:11px;pointer-events:none;display:none;font-family:JetBrains Mono,monospace;z-index:100;';
+    canvas.parentElement.style.position = 'relative';
+    canvas.parentElement.appendChild(tooltip);
+
+    canvas.addEventListener('mousemove', e => {
+      if (!canvas._chartData || canvas._chartData.length < 2) return;
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const data = canvas._chartData;
+      const { pad, w } = canvas._chartMeta;
+      const idx = Math.round((mx - pad) / (w - 2*pad) * (data.length-1));
+      if (idx < 0 || idx >= data.length) return;
+      const point = data[idx];
+      const price = point.price || point;
+      const ts = point.ts || '';
+      tooltip.style.display = 'block';
+      tooltip.style.left = (mx + 10) + 'px';
+      tooltip.style.top = '4px';
+      tooltip.textContent = `$${parseFloat(price).toFixed(2)}${ts?' · '+ts:''}`;
+    });
+    canvas.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+  });
+});
 
 // ─── DEAL SETUP ──────────────────────────────────────────────────────────────
 function addPremium() {
   const id = Date.now();
-  premiumRows.push(id);
-  const div = document.createElement('div');
-  div.className = 'row-3';
-  div.id = `pr-${id}`;
-  div.innerHTML = `<input placeholder="Premium label (e.g. Vitol Premium)" id="pr-l-${id}"/>
+  const div = document.createElement('div'); div.className='row-3'; div.id=`pr-${id}`;
+  div.innerHTML=`<input placeholder="Premium label (e.g. Vitol Premium)" id="pr-l-${id}"/>
     <input type="number" placeholder="$/MT" id="pr-v-${id}"/>
     <button onclick="removeRow('pr-${id}')" style="background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);">✕</button>`;
   document.getElementById('premiums-list').appendChild(div);
@@ -734,87 +741,56 @@ function addPremium() {
 
 function addOpCost() {
   const id = Date.now();
-  opCostRows.push(id);
-  const div = document.createElement('div');
-  div.className = 'row-3';
-  div.id = `op-${id}`;
-  div.innerHTML = `<input placeholder="Cost label (e.g. Freight)" id="op-l-${id}"/>
+  const div = document.createElement('div'); div.className='row-3'; div.id=`op-${id}`;
+  div.innerHTML=`<input placeholder="Cost label (e.g. Freight)" id="op-l-${id}"/>
     <input type="number" placeholder="$/MT" id="op-v-${id}"/>
     <button onclick="removeRow('op-${id}')" style="background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);">✕</button>`;
   document.getElementById('opcosts-list').appendChild(div);
 }
 
-function removeRow(id) {
-  const el = document.getElementById(id);
-  if (el) el.remove();
-}
+function removeRow(id) { const el=document.getElementById(id); if(el) el.remove(); }
 
 function createDeal() {
   const name = document.getElementById('deal-name').value.trim();
   const vol = parseFloat(document.getElementById('deal-vol').value);
-  const fin = parseFloat(document.getElementById('deal-fin').value) || 0;
-  if (!name || !vol) { alert('Please enter a deal name and total volume.'); return; }
-
-  const premiums = [];
-  document.querySelectorAll('[id^="pr-l-"]').forEach(el => {
-    const id = el.id.replace('pr-l-','');
-    const v = document.getElementById(`pr-v-${id}`);
-    if (el.value && v && v.value) premiums.push({ label: el.value, value: parseFloat(v.value) });
+  const fin = parseFloat(document.getElementById('deal-fin').value)||0;
+  if (!name||!vol) { alert('Please enter a deal name and total volume.'); return; }
+  const premiums=[], opCosts=[];
+  document.querySelectorAll('[id^="pr-l-"]').forEach(el=>{
+    const id=el.id.replace('pr-l-',''); const v=document.getElementById(`pr-v-${id}`);
+    if(el.value&&v&&v.value) premiums.push({label:el.value,value:parseFloat(v.value)});
   });
-
-  const opCosts = [];
-  document.querySelectorAll('[id^="op-l-"]').forEach(el => {
-    const id = el.id.replace('op-l-','');
-    const v = document.getElementById(`op-v-${id}`);
-    if (el.value && v && v.value) opCosts.push({ label: el.value, value: parseFloat(v.value) });
+  document.querySelectorAll('[id^="op-l-"]').forEach(el=>{
+    const id=el.id.replace('op-l-',''); const v=document.getElementById(`op-v-${id}`);
+    if(el.value&&v&&v.value) opCosts.push({label:el.value,value:parseFloat(v.value)});
   });
-
-  const deal = { id: Date.now(), name, totalVol: vol, premiums, opCosts, finCost: fin, triggers: [], rolls: [] };
+  const deal={id:Date.now(),name,totalVol:vol,premiums,opCosts,finCost:fin,triggers:[],rolls:[]};
   deals.push(deal);
-  activeDealId = deal.id;
-  updateActiveBadge();
-  renderDealChips();
-
-  // Reset form
-  document.getElementById('deal-name').value = '';
-  document.getElementById('deal-vol').value = '';
-  document.getElementById('deal-fin').value = '';
-  document.getElementById('premiums-list').innerHTML = '';
-  document.getElementById('opcosts-list').innerHTML = '';
-  premiumRows = []; opCostRows = [];
-
-  alert(`Deal "${name}" created! Switch to Trigger Calculator to start recording.`);
+  activeDealId=deal.id;
+  saveDeals();
+  updateActiveBadge(); renderDealChips();
+  document.getElementById('deal-name').value=''; document.getElementById('deal-vol').value='';
+  document.getElementById('deal-fin').value=''; document.getElementById('premiums-list').innerHTML=''; document.getElementById('opcosts-list').innerHTML='';
+  alert(`Deal "${name}" created!`);
 }
 
-function selectDeal(id) {
-  activeDealId = id;
-  updateActiveBadge();
-  renderDealChips();
-  renderTriggerPanel();
-  renderProfitPanel();
-}
-
+function selectDeal(id) { activeDealId=id; updateActiveBadge(); renderDealChips(); renderTriggerPanel(); renderProfitPanel(); }
 function deleteDeal(id) {
-  if (!confirm('Delete this deal?')) return;
-  deals = deals.filter(d => d.id !== id);
-  if (activeDealId === id) activeDealId = deals.length > 0 ? deals[0].id : null;
-  updateActiveBadge();
-  renderDealChips();
+  if(!confirm('Delete this deal?')) return;
+  deals=deals.filter(d=>d.id!==id);
+  if(activeDealId===id) activeDealId=deals.length>0?deals[0].id:null;
+  saveDeals(); updateActiveBadge(); renderDealChips();
 }
-
 function updateActiveBadge() {
-  const badge = document.getElementById('active-deal-badge');
-  const deal = deals.find(d => d.id === activeDealId);
-  if (deal) { badge.style.display='block'; badge.textContent = deal.name; }
-  else badge.style.display = 'none';
+  const badge=document.getElementById('active-deal-badge');
+  const deal=deals.find(d=>d.id===activeDealId);
+  if(deal){badge.style.display='block';badge.textContent=deal.name;}else badge.style.display='none';
 }
-
 function renderDealChips() {
-  const wrap = document.getElementById('deal-chips-wrap');
-  const chips = document.getElementById('deal-chips');
-  if (deals.length === 0) { wrap.style.display = 'none'; return; }
-  wrap.style.display = 'block';
-  chips.innerHTML = deals.map(d => `
+  const wrap=document.getElementById('deal-chips-wrap'); const chips=document.getElementById('deal-chips');
+  if(deals.length===0){wrap.style.display='none';return;}
+  wrap.style.display='block';
+  chips.innerHTML=deals.map(d=>`
     <div class="deal-chip ${d.id===activeDealId?'active':''}" onclick="selectDeal(${d.id})">
       <span style="font-size:14px;font-weight:600;color:${d.id===activeDealId?'var(--blue)':'var(--text)'};">${d.name}</span>
       <span class="xsmall text-muted">${d.totalVol.toLocaleString()} MT</span>
@@ -822,219 +798,290 @@ function renderDealChips() {
     </div>`).join('');
 }
 
-// ─── TRIGGER CALCULATOR ──────────────────────────────────────────────────────
+// ─── TRIGGER CALCULATOR ───────────────────────────────────────────────────────
+function calcWeightedAvg(deal) {
+  // FIX: proper weighted average = sum(price × vol) / sum(vol)
+  const totalTriggered = deal.triggers.reduce((s,t)=>s+t.vol,0);
+  if (totalTriggered === 0) return null;
+  const totalCost = deal.triggers.reduce((s,t)=>{
+    // Find if this trigger volume came from a rolled lot
+    const rollCost = t.rollCost || 0;
+    const premiums = deal.premiums.reduce((ps,p)=>ps+p.value,0);
+    // Weighted avg price only (not including premium/roll here - shown separately)
+    return s + (t.price * t.vol);
+  }, 0);
+  return totalCost / totalTriggered;
+}
+
+function calcWeightedAvgWithPremium(deal) {
+  const totalTriggered = deal.triggers.reduce((s,t)=>s+t.vol,0);
+  if (totalTriggered === 0) return null;
+  const premiums = deal.premiums.reduce((s,p)=>s+p.value,0);
+  const totalCost = deal.triggers.reduce((s,t)=>{
+    const rollCost = t.rollCost || 0;  // roll cost only if this lot was rolled
+    return s + ((t.price + premiums + rollCost) * t.vol);
+  }, 0);
+  return totalCost / totalTriggered;
+}
+
 function renderTriggerPanel() {
-  const deal = deals.find(d => d.id === activeDealId);
-  document.getElementById('trigger-empty').style.display = deal ? 'none' : 'block';
-  document.getElementById('trigger-content').style.display = deal ? 'block' : 'none';
+  const deal = deals.find(d=>d.id===activeDealId);
+  document.getElementById('trigger-empty').style.display=deal?'none':'block';
+  document.getElementById('trigger-content').style.display=deal?'block':'none';
   if (!deal) return;
 
-  const triggered = deal.triggers.reduce((s,t)=>s+t.vol,0);
-  const rolled = deal.rolls.reduce((s,r)=>s+r.vol,0);
-  const outstanding = deal.totalVol - triggered;
-  const pct = Math.min(100, (triggered/deal.totalVol)*100);
+  const triggered=deal.triggers.reduce((s,t)=>s+t.vol,0);
+  const rolled=deal.rolls.reduce((s,r)=>s+r.vol,0);
+  const outstanding=deal.totalVol-triggered;
+  const pct=Math.min(100,(triggered/deal.totalVol)*100);
 
-  document.getElementById('tc-deal-name').textContent = deal.name;
-  document.getElementById('tc-pct').textContent = pct.toFixed(1)+'%';
-  document.getElementById('tc-progress').style.width = pct+'%';
+  document.getElementById('tc-deal-name').textContent=deal.name;
+  document.getElementById('tc-pct').textContent=pct.toFixed(1)+'%';
+  document.getElementById('tc-progress').style.width=pct+'%';
 
-  document.getElementById('tc-stats').innerHTML = `
+  document.getElementById('tc-stats').innerHTML=`
     <div class="stat-card"><div class="stat-label">Total Volume</div><div class="stat-value mono">${deal.totalVol.toLocaleString()} MT</div></div>
     <div class="stat-card"><div class="stat-label">Triggered</div><div class="stat-value mono" style="color:var(--green);">${triggered.toLocaleString()} MT</div></div>
     <div class="stat-card"><div class="stat-label">Outstanding</div><div class="stat-value mono" style="color:${outstanding>0?'var(--amber)':'var(--muted)'};">${outstanding.toLocaleString()} MT</div></div>
     <div class="stat-card"><div class="stat-label">Rolled</div><div class="stat-value mono" style="color:var(--blue);">${rolled>0?rolled.toLocaleString()+' MT':'—'}</div></div>`;
 
-  const wAvg = triggered > 0 ? deal.triggers.reduce((s,t)=>s+(t.price*t.vol),0)/triggered : null;
-  const rAvg = rolled > 0 ? deal.rolls.reduce((s,r)=>s+(r.cost*r.vol),0)/rolled : null;
+  const wAvg = calcWeightedAvg(deal);
+  const wAvgWithPremium = calcWeightedAvgWithPremium(deal);
+  const rAvg = deal.rolls.length>0 ? deal.rolls.reduce((s,r)=>s+(r.cost*r.vol),0)/rolled : null;
+  const premiums = deal.premiums.reduce((s,p)=>s+p.value,0);
 
-  document.getElementById('avg-stats').innerHTML = `
-    <div class="stat-card"><div class="stat-label">Current Wtd Avg</div><div class="stat-value mono">${wAvg?'$'+wAvg.toFixed(2):'—'}</div></div>
-    <div class="stat-card"><div class="stat-label">Avg Roll Cost</div><div class="stat-value mono" style="color:var(--blue);">${rAvg?'$'+rAvg.toFixed(2)+'/MT':'—'}</div></div>
-    <div class="stat-card"><div class="stat-label">Projected Blended</div><div class="stat-value mono" style="color:var(--green);" id="proj-avg-display">—</div></div>`;
+  // Live price projection for outstanding volume
+  const livePrice = currentLivePrice;
+  let liveProjection = null;
+  if (wAvg && livePrice && outstanding > 0) {
+    liveProjection = ((wAvg * triggered) + (livePrice * outstanding)) / deal.totalVol;
+  }
 
-  document.getElementById('proj-label').textContent = `If I lock remaining ${outstanding.toLocaleString()} MT at... ($/MT)`;
+  document.getElementById('avg-stats').innerHTML=`
+    <div class="stat-card">
+      <div class="stat-label">Wtd Avg (Price Only)</div>
+      <div class="stat-value mono">${wAvg?'$'+wAvg.toFixed(2):'—'}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Wtd Avg + Premium</div>
+      <div class="stat-value mono" style="color:var(--blue);">${wAvgWithPremium?'$'+wAvgWithPremium.toFixed(2):'—'}</div>
+      ${premiums>0?`<div class="xsmall text-muted" style="margin-top:4px;">Premium: $${premiums.toFixed(2)}/MT</div>`:''}
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">If Outstanding Triggered Now</div>
+      <div class="stat-value mono" style="color:${liveProjection?'var(--green)':'var(--muted)'};">
+        ${liveProjection?'$'+liveProjection.toFixed(2):'—'}
+      </div>
+      ${livePrice?`<div class="xsmall text-muted" style="margin-top:4px;">At live price: <span id="live-price-display" style="color:var(--green);">$${livePrice.toFixed(2)}</span></div>`:''}
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Avg Roll Cost</div>
+      <div class="stat-value mono" style="color:var(--blue);">${rAvg?'$'+rAvg.toFixed(2)+'/MT':'—'}</div>
+    </div>`;
+
+  document.getElementById('proj-label').textContent=`Simulate: if I lock remaining ${outstanding.toLocaleString()} MT at... ($/MT)`;
 
   // Logs
-  const tLog = document.getElementById('trigger-log');
-  const tWrap = document.getElementById('trigger-log-wrap');
-  if (deal.triggers.length > 0) {
-    tWrap.style.display = 'block';
-    tLog.innerHTML = deal.triggers.map((t,i) => `
-      <tr><td class="text-muted">${i+1}</td>
-      <td class="mono">${t.vol.toLocaleString()}</td>
-      <td class="mono text-green">$${t.price.toFixed(2)}</td>
-      <td class="mono text-muted">$${(t.vol*t.price).toLocaleString(undefined,{maximumFractionDigits:0})}</td>
-      <td><button class="remove-btn" onclick="removeTrigger(${t.id})">✕</button></td></tr>`).join('');
-  } else tWrap.style.display = 'none';
+  const tLog=document.getElementById('trigger-log'); const tWrap=document.getElementById('trigger-log-wrap');
+  if(deal.triggers.length>0){
+    tWrap.style.display='block';
+    const premiums=deal.premiums.reduce((s,p)=>s+p.value,0);
+    tLog.innerHTML=deal.triggers.map((t,i)=>{
+      const rollCost=t.rollCost||0;
+      const allIn=t.price+premiums+rollCost;
+      return `<tr>
+        <td class="text-muted">${i+1}</td>
+        <td class="mono">${t.vol.toLocaleString()}</td>
+        <td class="mono text-green">$${t.price.toFixed(2)}</td>
+        <td class="mono text-muted">${rollCost>0?'$'+rollCost.toFixed(2):'—'}</td>
+        <td class="mono" style="color:var(--blue);">$${allIn.toFixed(2)}</td>
+        <td class="mono text-muted">$${(t.vol*t.price).toLocaleString(undefined,{maximumFractionDigits:0})}</td>
+        <td><button class="remove-btn" onclick="removeTrigger(${t.id})">✕</button></td>
+      </tr>`;
+    }).join('');
+  } else tWrap.style.display='none';
 
-  const rLog = document.getElementById('roll-log');
-  const rWrap = document.getElementById('roll-log-wrap');
-  if (deal.rolls.length > 0) {
-    rWrap.style.display = 'block';
-    rLog.innerHTML = deal.rolls.map((r,i) => `
+  const rLog=document.getElementById('roll-log'); const rWrap=document.getElementById('roll-log-wrap');
+  if(deal.rolls.length>0){
+    rWrap.style.display='block';
+    rLog.innerHTML=deal.rolls.map((r,i)=>`
       <tr><td class="text-muted">${i+1}</td>
       <td class="mono">${r.vol.toLocaleString()}</td>
       <td class="mono text-blue">$${r.cost.toFixed(2)}</td>
       <td class="mono text-muted">$${(r.vol*r.cost).toLocaleString(undefined,{maximumFractionDigits:0})}</td>
       <td class="text-muted small">${r.note||'—'}</td>
       <td><button class="remove-btn" onclick="removeRoll(${r.id})">✕</button></td></tr>`).join('');
-  } else rWrap.style.display = 'none';
+  } else rWrap.style.display='none';
 }
 
 function addTrigger() {
-  const deal = deals.find(d=>d.id===activeDealId);
-  if (!deal) return;
-  const vol = parseFloat(document.getElementById('t-vol').value);
-  const price = parseFloat(document.getElementById('t-price').value);
-  if (!vol||!price) { alert('Please enter volume and price.'); return; }
-  deal.triggers.push({ id: Date.now(), vol, price });
-  document.getElementById('t-vol').value='';
-  document.getElementById('t-price').value='';
-  renderTriggerPanel();
-  renderProfitPanel();
+  const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
+  const vol=parseFloat(document.getElementById('t-vol').value);
+  const price=parseFloat(document.getElementById('t-price').value);
+  if(!vol||!price){alert('Please enter volume and price.');return;}
+
+  // Check if this volume was from a rolled lot and apply roll cost
+  const totalRolled=deal.rolls.reduce((s,r)=>s+r.vol,0);
+  const alreadyTriggeredFromRoll=deal.triggers.filter(t=>t.rollCost>0).reduce((s,t)=>s+t.vol,0);
+  const remainingRolled=Math.max(0,totalRolled-alreadyTriggeredFromRoll);
+  const volFromRoll=Math.min(vol,remainingRolled);
+  const avgRollCost=deal.rolls.length>0?deal.rolls.reduce((s,r)=>s+(r.cost*r.vol),0)/totalRolled:0;
+  const rollCostToApply=volFromRoll>0?avgRollCost:0;
+
+  deal.triggers.push({id:Date.now(),vol,price,rollCost:rollCostToApply});
+  document.getElementById('t-vol').value=''; document.getElementById('t-price').value='';
+  saveDeals(); renderTriggerPanel(); renderProfitPanel();
 }
 
 function addRoll() {
-  const deal = deals.find(d=>d.id===activeDealId);
-  if (!deal) return;
-  const vol = parseFloat(document.getElementById('r-vol').value);
-  const cost = parseFloat(document.getElementById('r-cost').value);
-  const note = document.getElementById('r-note').value;
-  if (!vol||!cost) { alert('Please enter volume and roll cost.'); return; }
-  deal.rolls.push({ id: Date.now(), vol, cost, note });
-  document.getElementById('r-vol').value='';
-  document.getElementById('r-cost').value='';
-  document.getElementById('r-note').value='';
-  renderTriggerPanel();
-  renderProfitPanel();
+  const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
+  const vol=parseFloat(document.getElementById('r-vol').value);
+  const cost=parseFloat(document.getElementById('r-cost').value);
+  const note=document.getElementById('r-note').value;
+  if(!vol||!cost){alert('Please enter volume and roll cost.');return;}
+  deal.rolls.push({id:Date.now(),vol,cost,note});
+  document.getElementById('r-vol').value=''; document.getElementById('r-cost').value=''; document.getElementById('r-note').value='';
+  saveDeals(); renderTriggerPanel(); renderProfitPanel();
 }
 
 function removeTrigger(id) {
-  const deal = deals.find(d=>d.id===activeDealId);
-  if (!deal) return;
-  deal.triggers = deal.triggers.filter(t=>t.id!==id);
-  renderTriggerPanel(); renderProfitPanel();
+  const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
+  deal.triggers=deal.triggers.filter(t=>t.id!==id);
+  saveDeals(); renderTriggerPanel(); renderProfitPanel();
 }
 
 function removeRoll(id) {
-  const deal = deals.find(d=>d.id===activeDealId);
-  if (!deal) return;
-  deal.rolls = deal.rolls.filter(r=>r.id!==id);
-  renderTriggerPanel(); renderProfitPanel();
+  const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
+  deal.rolls=deal.rolls.filter(r=>r.id!==id);
+  saveDeals(); renderTriggerPanel(); renderProfitPanel();
 }
 
 function updateProjection() {
-  const deal = deals.find(d=>d.id===activeDealId);
-  if (!deal) return;
-  const projPrice = parseFloat(document.getElementById('proj-price').value);
-  if (!projPrice) { document.getElementById('proj-result').style.display='none'; return; }
-  const triggered = deal.triggers.reduce((s,t)=>s+t.vol,0);
-  const outstanding = deal.totalVol - triggered;
-  const wAvg = triggered > 0 ? deal.triggers.reduce((s,t)=>s+(t.price*t.vol),0)/triggered : null;
-  if (!wAvg) return;
-  const blended = ((wAvg*triggered)+(projPrice*outstanding))/deal.totalVol;
-  const res = document.getElementById('proj-result');
+  const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
+  const projPrice=parseFloat(document.getElementById('proj-price').value);
+  const projInput=document.getElementById('proj-price');
+  if(projInput) projInput.dataset.manualOverride=projPrice?'1':'';
+  if(!projPrice){document.getElementById('proj-result').style.display='none';return;}
+  const triggered=deal.triggers.reduce((s,t)=>s+t.vol,0);
+  const outstanding=deal.totalVol-triggered;
+  const wAvg=calcWeightedAvg(deal);
+  if(!wAvg) return;
+  const blended=((wAvg*triggered)+(projPrice*outstanding))/deal.totalVol;
+  const res=document.getElementById('proj-result');
   res.style.display='block';
   res.textContent=`Blended avg → $${blended.toFixed(2)}/MT`;
-  const disp = document.getElementById('proj-avg-display');
-  if (disp) disp.textContent = `$${blended.toFixed(2)}`;
 }
 
-// ─── PROFITABILITY ──────────────────────────────────────────────────────────
+// ─── PROFITABILITY ────────────────────────────────────────────────────────────
 function addExtraCost() {
-  const id = Date.now();
-  extraCostRows.push(id);
-  const div = document.createElement('div');
-  div.className = 'row-3 mt8';
-  div.id = `ec-${id}`;
-  div.innerHTML = `<input placeholder="Additional cost label" id="ec-l-${id}" oninput="updateMargin()"/>
+  const id=Date.now();
+  const div=document.createElement('div'); div.className='row-3 mt8'; div.id=`ec-${id}`;
+  div.innerHTML=`<input placeholder="Additional cost label" id="ec-l-${id}" oninput="updateMargin()"/>
     <input type="number" placeholder="$/MT" id="ec-v-${id}" oninput="updateMargin()"/>
     <button onclick="removeRow('ec-${id}');updateMargin();" style="background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);">✕</button>`;
   document.getElementById('extra-costs-list').appendChild(div);
 }
 
 function renderProfitPanel() {
-  const deal = deals.find(d=>d.id===activeDealId);
-  document.getElementById('profit-empty').style.display = deal?'none':'block';
-  document.getElementById('profit-content').style.display = deal?'block':'none';
-  if (!deal) return;
+  const deal=deals.find(d=>d.id===activeDealId);
+  document.getElementById('profit-empty').style.display=deal?'none':'block';
+  document.getElementById('profit-content').style.display=deal?'block':'none';
+  if(!deal) return;
+  document.getElementById('p-deal-name').textContent=deal.name;
+  const triggered=deal.triggers.reduce((s,t)=>s+t.vol,0);
+  const wAvg=calcWeightedAvg(deal);
+  const rolled=deal.rolls.reduce((s,r)=>s+r.vol,0);
+  const rollCostTotal=deal.rolls.reduce((s,r)=>s+(r.cost*r.vol),0);
+  const rollPerMT=deal.totalVol>0?rollCostTotal/deal.totalVol:0;
+  const totalPremiums=deal.premiums.reduce((s,p)=>s+p.value,0);
+  const totalOpCosts=deal.opCosts.reduce((s,c)=>s+c.value,0);
 
-  document.getElementById('p-deal-name').textContent = deal.name;
-
-  const triggered = deal.triggers.reduce((s,t)=>s+t.vol,0);
-  const wAvg = triggered > 0 ? deal.triggers.reduce((s,t)=>s+(t.price*t.vol),0)/triggered : null;
-  const rolled = deal.rolls.reduce((s,r)=>s+r.vol,0);
-  const rollCostTotal = deal.rolls.reduce((s,r)=>s+(r.cost*r.vol),0);
-  const rollPerMT = deal.totalVol > 0 ? rollCostTotal/deal.totalVol : 0;
-  const totalPremiums = deal.premiums.reduce((s,p)=>s+p.value,0);
-  const totalOpCosts = deal.opCosts.reduce((s,c)=>s+c.value,0);
-
-  let stack = `<div class="cost-row">
-    <div><div style="font-size:13px;font-weight:600;">Weighted Avg Trigger Price</div></div>
+  let stack=`<div class="cost-row">
+    <div><div style="font-size:13px;font-weight:600;">Wtd Avg Trigger Price</div></div>
     <div class="mono semi" style="font-size:14px;">${wAvg?'$'+wAvg.toFixed(2):'No triggers yet'}</div>
   </div>`;
+  deal.premiums.forEach(p=>{stack+=`<div class="cost-row"><div class="small">${p.label||'Premium'}</div><div class="mono small text-muted">+$${p.value.toFixed(2)}</div></div>`;});
+  deal.opCosts.forEach(c=>{stack+=`<div class="cost-row"><div class="small">${c.label||'Op Cost'}</div><div class="mono small text-muted">+$${c.value.toFixed(2)}</div></div>`;});
+  if(deal.finCost>0) stack+=`<div class="cost-row"><div class="small">Finance Cost (LC)</div><div class="mono small text-muted">+$${deal.finCost.toFixed(2)}</div></div>`;
+  if(rollPerMT>0) stack+=`<div class="cost-row"><div class="small">Avg Roll Cost <span class="xsmall text-muted">(${deal.rolls.length} roll(s))</span></div><div class="mono small text-muted">+$${rollPerMT.toFixed(2)}</div></div>`;
+  document.getElementById('cost-stack').innerHTML=stack;
 
-  deal.premiums.forEach(p => {
-    stack += `<div class="cost-row"><div class="small">${p.label||'Premium'}</div><div class="mono small text-muted">+$${p.value.toFixed(2)}</div></div>`;
-  });
-  deal.opCosts.forEach(c => {
-    stack += `<div class="cost-row"><div class="small">${c.label||'Op Cost'}</div><div class="mono small text-muted">+$${c.value.toFixed(2)}</div></div>`;
-  });
-  if (deal.finCost > 0) stack += `<div class="cost-row"><div class="small">Finance Cost (LC)</div><div class="mono small text-muted">+$${deal.finCost.toFixed(2)}</div></div>`;
-  if (rollPerMT > 0) stack += `<div class="cost-row"><div class="small">Avg Roll Cost <span class="xsmall text-muted">(${deal.rolls.length} roll(s))</span></div><div class="mono small text-muted">+$${rollPerMT.toFixed(2)}</div></div>`;
+  // FX rate input
+  if (!document.getElementById('fx-rate')) {
+    const fxDiv = document.createElement('div');
+    fxDiv.className = 'field-group mt12';
+    fxDiv.innerHTML = `
+      <div class="field-label">USD/NGN Exchange Rate</div>
+      <input type="number" id="fx-rate" value="1385" placeholder="e.g. 1385" style="max-width:180px;" oninput="updateMargin()"/>
+      <div class="xsmall text-muted mt8">Used to calculate Naira/litre (1 MT = 1,164 litres)</div>`;
+    document.getElementById('extra-costs-list').parentElement.insertBefore(fxDiv, document.getElementById('extra-costs-list'));
+  }
 
-  document.getElementById('cost-stack').innerHTML = stack;
   updateMargin();
 }
 
 function updateMargin() {
-  const deal = deals.find(d=>d.id===activeDealId);
-  if (!deal) return;
+  const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
+  const triggered=deal.triggers.reduce((s,t)=>s+t.vol,0);
+  const wAvg=calcWeightedAvg(deal);
+  const rollCostTotal=deal.rolls.reduce((s,r)=>s+(r.cost*r.vol),0);
+  const rollPerMT=deal.totalVol>0?rollCostTotal/deal.totalVol:0;
+  const totalPremiums=deal.premiums.reduce((s,p)=>s+p.value,0);
+  const totalOpCosts=deal.opCosts.reduce((s,c)=>s+c.value,0);
+  let extraTotal=0;
+  document.querySelectorAll('[id^="ec-v-"]').forEach(el=>{extraTotal+=parseFloat(el.value||0);});
+  const landingCost=wAvg?wAvg+totalPremiums+totalOpCosts+deal.finCost+rollPerMT+extraTotal:null;
+  document.getElementById('p-landing').textContent=landingCost?`$${landingCost.toFixed(2)}/MT`:'—';
 
-  const triggered = deal.triggers.reduce((s,t)=>s+t.vol,0);
-  const wAvg = triggered > 0 ? deal.triggers.reduce((s,t)=>s+(t.price*t.vol),0)/triggered : null;
-  const rollCostTotal = deal.rolls.reduce((s,r)=>s+(r.cost*r.vol),0);
-  const rollPerMT = deal.totalVol > 0 ? rollCostTotal/deal.totalVol : 0;
-  const totalPremiums = deal.premiums.reduce((s,p)=>s+p.value,0);
-  const totalOpCosts = deal.opCosts.reduce((s,c)=>s+c.value,0);
+  const sellPrice=parseFloat(document.getElementById('sell-price').value);
+  const fxRate=parseFloat(document.getElementById('fx-rate')?.value||1385);
+  const margin=(landingCost&&sellPrice)?sellPrice-landingCost:null;
 
-  let extraTotal = 0;
-  document.querySelectorAll('[id^="ec-v-"]').forEach(el => {
-    extraTotal += parseFloat(el.value||0);
-  });
+  // Naira/litre calculation
+  const LITRES_PER_MT = 1164;
+  const landingNairaPerLitre = landingCost ? (landingCost / LITRES_PER_MT) * fxRate : null;
+  const sellNairaPerLitre = sellPrice ? (sellPrice / LITRES_PER_MT) * fxRate : null;
+  const marginNairaPerLitre = (landingNairaPerLitre && sellNairaPerLitre) ? sellNairaPerLitre - landingNairaPerLitre : null;
 
-  const landingCost = wAvg ? wAvg + totalPremiums + totalOpCosts + deal.finCost + rollPerMT + extraTotal : null;
-  document.getElementById('p-landing').textContent = landingCost ? `$${landingCost.toFixed(2)}/MT` : '—';
-
-  const sellPrice = parseFloat(document.getElementById('sell-price').value);
-  const margin = (landingCost && sellPrice) ? sellPrice - landingCost : null;
-
-  const box = document.getElementById('margin-box');
-  if (margin === null) {
-    box.style.background = 'var(--mid)';
-    box.style.border = '1px solid var(--border)';
-    box.innerHTML = `<div style="text-align:center;color:var(--muted);"><div style="font-size:28px;margin-bottom:8px;">💡</div><div style="font-size:14px;">${!wAvg?'Add triggers to calculate landing cost':'Enter your selling price above'}</div></div>`;
-    return;
+  // Update FX display
+  const fxDisplay = document.getElementById('fx-display');
+  if (!fxDisplay && landingCost) {
+    const d = document.createElement('div');
+    d.id = 'fx-display';
+    d.style.cssText = 'margin-top:12px;padding:12px;background:rgba(37,68,153,.1);border-radius:8px;border:1px solid rgba(37,68,153,.2);';
+    document.getElementById('p-landing').parentElement.parentElement.after(d);
+  }
+  if (document.getElementById('fx-display')) {
+    document.getElementById('fx-display').innerHTML = `
+      <div class="xsmall text-muted" style="margin-bottom:8px;text-transform:uppercase;letter-spacing:.08em;">Naira Conversion (1 MT = 1,164 litres · Rate: ₦${fxRate.toLocaleString()}/USD)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+        <div><div class="xsmall text-muted">Landing Cost</div><div class="mono semi" style="color:var(--blue);">${landingNairaPerLitre?'₦'+landingNairaPerLitre.toFixed(2)+'/ltr':'—'}</div></div>
+        <div><div class="xsmall text-muted">Sell Price</div><div class="mono semi">${sellNairaPerLitre?'₦'+sellNairaPerLitre.toFixed(2)+'/ltr':'—'}</div></div>
+        <div><div class="xsmall text-muted">Margin</div><div class="mono semi" style="color:${marginNairaPerLitre>0?'var(--green)':'var(--red)'};">${marginNairaPerLitre?'₦'+marginNairaPerLitre.toFixed(2)+'/ltr':'—'}</div></div>
+      </div>`;
   }
 
-  const color = margin > 15 ? 'var(--green)' : margin > 5 ? 'var(--amber)' : margin > 0 ? 'var(--amber)' : 'var(--red)';
-  const hint = margin > 15 ? '✅ Strong margin — position looks profitable' :
-               margin > 5 ? '⚠️ Moderate margin — monitor costs closely' :
-               margin > 0 ? '⚠️ Thin margin — limited headroom for cost overruns' :
-               '❌ Below landing cost — this position is loss-making';
-
-  box.style.background = `${color}11`;
-  box.style.border = `1px solid ${color}44`;
-  box.innerHTML = `
+  const box=document.getElementById('margin-box');
+  const color=margin===null?'var(--muted)':margin>15?'var(--green)':margin>5?'var(--amber)':margin>0?'var(--amber)':'var(--red)';
+  const hint=margin===null?null:margin>15?'✅ Strong margin — position looks profitable':margin>5?'⚠️ Moderate margin — monitor costs closely':margin>0?'⚠️ Thin margin — limited headroom':'❌ Below landing cost — loss-making';
+  if(margin===null){
+    box.style.background='var(--mid)'; box.style.border='1px solid var(--border)';
+    box.innerHTML=`<div style="text-align:center;color:var(--muted);"><div style="font-size:28px;margin-bottom:8px;">💡</div><div style="font-size:14px;">${!wAvg?'Add triggers to calculate':'Enter selling price above'}</div></div>`;
+    return;
+  }
+  box.style.background=`${color}11`; box.style.border=`1px solid ${color}44`;
+  box.innerHTML=`
     <div class="xsmall text-muted" style="text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px;">Supply Margin</div>
-    <div class="margin-big mono" style="color:${color};">${margin>=0?'+':''}${margin.toFixed(2)}<span style="font-size:18px;color:var(--muted);"> $/MT</span></div>
+    <div class="flex gap16" style="align-items:baseline;flex-wrap:wrap;">
+      <div class="mono bold" style="font-size:48px;color:${color};letter-spacing:-2px;">${margin>=0?'+':''}${margin.toFixed(2)}<span style="font-size:18px;color:var(--muted);"> $/MT</span></div>
+      ${marginNairaPerLitre?`<div class="mono semi" style="font-size:22px;color:${color};">${marginNairaPerLitre>=0?'+':''}₦${marginNairaPerLitre.toFixed(2)}/ltr</div>`:''}
+    </div>
     <div class="small text-muted mt8">On ${triggered.toLocaleString()} MT triggered: <span style="color:${color};font-weight:600;">$${(margin*triggered).toLocaleString(undefined,{maximumFractionDigits:0})}</span></div>
-    <div class="margin-hint" style="background:${color}11;border:1px solid ${color}22;color:${color};">${hint}</div>`;
+    <div style="margin-top:16px;padding:10px 14px;background:${color}11;border-radius:8px;border:1px solid ${color}22;font-size:12px;font-weight:600;color:${color};">${hint}</div>`;
 }
 
-// ─── INIT ───────────────────────────────────────────────────────────────────
+// ─── INIT ─────────────────────────────────────────────────────────────────────
 document.getElementById('pw-input').focus();
 </script>
 </body>
 </html>
-
