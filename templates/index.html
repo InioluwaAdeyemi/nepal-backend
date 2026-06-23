@@ -263,28 +263,60 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
       </div>
       <div class="create-box">
         <div style="font-size:15px;font-weight:600;margin-bottom:20px;">Create New Deal</div>
+
         <div class="field-group">
           <div class="field-label">Deal Name</div>
           <input type="text" id="deal-name" placeholder="e.g. Ghana Bazuka Jun26 / Vitol Dangote"/>
         </div>
+
         <div class="field-group">
           <div class="field-label">Total Volume (MT)</div>
           <input type="number" id="deal-vol" placeholder="e.g. 20000" style="max-width:200px;"/>
         </div>
+
+        <!-- Currency Settings -->
+        <div style="background:rgba(37,68,153,.08);border:1px solid rgba(37,68,153,.2);border-radius:10px;padding:16px;margin-bottom:16px;">
+          <div style="font-size:13px;font-weight:600;color:var(--blue);margin-bottom:12px;">💱 Local Currency Settings</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+            <div>
+              <div class="field-label">Currency Code</div>
+              <input type="text" id="deal-currency" placeholder="e.g. NGN, GHS" style="max-width:120px;" value="NGN"/>
+            </div>
+            <div>
+              <div class="field-label">FX Rate (local per USD)</div>
+              <input type="number" id="deal-fxrate" placeholder="e.g. 1396" value="1396"/>
+            </div>
+            <div>
+              <div class="field-label">Conversion Factor (litres/MT)</div>
+              <input type="number" id="deal-convfactor" placeholder="e.g. 1164" value="1164"/>
+            </div>
+          </div>
+          <div class="xsmall text-muted" style="margin-top:8px;">Used to convert local currency costs to USD and show profitability in local currency/litre</div>
+        </div>
+
         <div class="field-group">
-          <div class="field-label">Premiums (add all that apply — e.g. Dangote premium, Vitol sleeve premium)</div>
+          <div class="field-label">Premiums — add all that apply. Toggle currency per line.</div>
           <div id="premiums-list"></div>
           <button class="add-btn" style="color:var(--blue);background:rgba(37,68,153,.15);border:1px solid rgba(37,68,153,.3);" onclick="addPremium()">+ Add Premium</button>
         </div>
+
         <div class="field-group">
-          <div class="field-label">Operational Costs (freight, inspection, demurrage, etc.)</div>
+          <div class="field-label">Operational Costs — freight, inspection, demurrage, etc. Toggle currency per line.</div>
           <div id="opcosts-list"></div>
           <button class="add-btn" style="color:var(--blue);background:rgba(37,68,153,.15);border:1px solid rgba(37,68,153,.3);" onclick="addOpCost()">+ Add Cost</button>
         </div>
+
         <div class="field-group">
-          <div class="field-label">Finance Cost ($/MT) — LC carry cost, interest, etc.</div>
-          <input type="number" id="deal-fin" placeholder="e.g. 2.50" style="max-width:200px;"/>
+          <div class="field-label" id="fin-cost-label">Finance Cost — LC carry cost, interest, etc.</div>
+          <div style="display:grid;grid-template-columns:160px 120px;gap:8px;align-items:center;">
+            <input type="number" id="deal-fin" placeholder="e.g. 2.50"/>
+            <select id="deal-fin-currency" style="background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px 12px;font-size:13px;">
+              <option value="USD">$/MT</option>
+              <option value="LOCAL">Local/ltr</option>
+            </select>
+          </div>
         </div>
+
         <button class="create-btn" style="background:linear-gradient(135deg,var(--blue),var(--blue-dim));" onclick="createDeal()">Create Deal</button>
       </div>
     </div>
@@ -356,10 +388,10 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
         <div class="grid-2">
           <div class="card">
             <div style="font-size:15px;font-weight:600;margin-bottom:4px;" id="p-deal-name"></div>
-            <div class="small text-muted mb20">All costs in $/MT</div>
+            <div class="small text-muted mb20">All costs converted to $/MT</div>
             <div id="cost-stack"></div>
             <div class="field-group mt12">
-              <div class="field-label">Additional one-off costs</div>
+              <div class="field-label">Additional one-off costs ($/MT)</div>
               <div id="extra-costs-list"></div>
               <button class="add-btn mt8" style="color:var(--muted);background:rgba(42,63,85,.5);border:1px solid var(--border);" onclick="addExtraCost()">+ Add one-off cost</button>
             </div>
@@ -368,12 +400,15 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
               <div style="font-size:13px;font-weight:600;">Total Landing Cost</div>
               <div class="mono semi" style="font-size:14px;color:var(--blue);" id="p-landing">—</div>
             </div>
+            <!-- Local currency conversion panel -->
+            <div id="naira-conversion-panel" style="margin-top:12px;padding:12px;background:rgba(37,68,153,.08);border-radius:8px;border:1px solid rgba(37,68,153,.2);"></div>
           </div>
           <div style="display:flex;flex-direction:column;gap:16px;">
             <div class="card">
               <div style="font-size:14px;font-weight:600;margin-bottom:12px;">Selling Price</div>
-              <div class="field-label">Your sell price to customer ($/MT)</div>
-              <input type="number" id="sell-price" placeholder="e.g. 1182.00" style="font-size:18px;font-weight:600;text-align:center;" oninput="updateMargin()"/>
+              <div class="field-label" id="sell-price-label">Your sell price (local currency/litre)</div>
+              <input type="number" id="sell-price" placeholder="e.g. 1630.23" style="font-size:18px;font-weight:600;text-align:center;" oninput="updateMargin()"/>
+              <div class="xsmall text-muted mt8" id="sell-price-converted"></div>
             </div>
             <div class="margin-box card" id="margin-box">
               <div style="text-align:center;color:var(--muted);">
@@ -732,22 +767,36 @@ function initChartTooltips() {
 document.addEventListener('DOMContentLoaded', initChartTooltips);
 
 // ─── DEAL SETUP ──────────────────────────────────────────────────────────────
+function getCurrencyCode() {
+  return document.getElementById('deal-currency')?.value || 'NGN';
+}
+
+function costRowHTML(prefix, id, labelPlaceholder) {
+  const curr = getCurrencyCode();
+  return `
+    <div style="display:grid;grid-template-columns:1fr 120px 110px 36px;gap:8px;margin-bottom:8px;" id="${prefix}-${id}">
+      <input placeholder="${labelPlaceholder}" id="${prefix}-l-${id}"/>
+      <input type="number" placeholder="Amount" id="${prefix}-v-${id}"/>
+      <select id="${prefix}-c-${id}" style="background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px 10px;font-size:12px;">
+        <option value="USD">$/MT</option>
+        <option value="LOCAL">${curr}/ltr</option>
+      </select>
+      <button onclick="removeRow('${prefix}-${id}')" style="background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);">✕</button>
+    </div>`;
+}
+
 function addPremium() {
   const id = Date.now();
-  const div = document.createElement('div'); div.className='row-3'; div.id=`pr-${id}`;
-  div.innerHTML=`<input placeholder="Premium label (e.g. Vitol Premium)" id="pr-l-${id}"/>
-    <input type="number" placeholder="$/MT" id="pr-v-${id}"/>
-    <button onclick="removeRow('pr-${id}')" style="background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);">✕</button>`;
-  document.getElementById('premiums-list').appendChild(div);
+  const div = document.createElement('div');
+  div.innerHTML = costRowHTML('pr', id, 'Premium label (e.g. Vitol Premium)');
+  document.getElementById('premiums-list').appendChild(div.firstElementChild);
 }
 
 function addOpCost() {
   const id = Date.now();
-  const div = document.createElement('div'); div.className='row-3'; div.id=`op-${id}`;
-  div.innerHTML=`<input placeholder="Cost label (e.g. Freight)" id="op-l-${id}"/>
-    <input type="number" placeholder="$/MT" id="op-v-${id}"/>
-    <button onclick="removeRow('op-${id}')" style="background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);">✕</button>`;
-  document.getElementById('opcosts-list').appendChild(div);
+  const div = document.createElement('div');
+  div.innerHTML = costRowHTML('op', id, 'Cost label (e.g. Freight, NMDPRA)');
+  document.getElementById('opcosts-list').appendChild(div.firstElementChild);
 }
 
 function removeRow(id) { const el=document.getElementById(id); if(el) el.remove(); }
@@ -756,17 +805,33 @@ function createDeal() {
   const name = document.getElementById('deal-name').value.trim();
   const vol = parseFloat(document.getElementById('deal-vol').value);
   const fin = parseFloat(document.getElementById('deal-fin').value)||0;
+  const finCurrency = document.getElementById('deal-fin-currency')?.value || 'USD';
+  const currency = document.getElementById('deal-currency')?.value || 'NGN';
+  const fxRate = parseFloat(document.getElementById('deal-fxrate')?.value)||1396;
+  const convFactor = parseFloat(document.getElementById('deal-convfactor')?.value)||1164;
   if (!name||!vol) { alert('Please enter a deal name and total volume.'); return; }
+
   const premiums=[], opCosts=[];
   document.querySelectorAll('[id^="pr-l-"]').forEach(el=>{
-    const id=el.id.replace('pr-l-',''); const v=document.getElementById(`pr-v-${id}`);
-    if(el.value&&v&&v.value) premiums.push({label:el.value,value:parseFloat(v.value)});
+    const id=el.id.replace('pr-l-','');
+    const v=document.getElementById(`pr-v-${id}`);
+    const c=document.getElementById(`pr-c-${id}`);
+    if(el.value&&v&&v.value) premiums.push({label:el.value, value:parseFloat(v.value), currency: c?c.value:'USD'});
   });
   document.querySelectorAll('[id^="op-l-"]').forEach(el=>{
-    const id=el.id.replace('op-l-',''); const v=document.getElementById(`op-v-${id}`);
-    if(el.value&&v&&v.value) opCosts.push({label:el.value,value:parseFloat(v.value)});
+    const id=el.id.replace('op-l-','');
+    const v=document.getElementById(`op-v-${id}`);
+    const c=document.getElementById(`op-c-${id}`);
+    if(el.value&&v&&v.value) opCosts.push({label:el.value, value:parseFloat(v.value), currency: c?c.value:'USD'});
   });
-  const deal={id:Date.now(),name,totalVol:vol,premiums,opCosts,finCost:fin,triggers:[],rolls:[]};
+
+  const deal={
+    id:Date.now(), name, totalVol:vol,
+    premiums, opCosts,
+    finCost:fin, finCurrency,
+    currency, fxRate, convFactor,
+    triggers:[], rolls:[]
+  };
   deals.push(deal);
   activeDealId=deal.id;
   saveDeals();
@@ -1066,6 +1131,11 @@ function addExtraCost() {
   document.getElementById('extra-costs-list').appendChild(div);
 }
 
+function costToUSD(value, currency, fxRate, convFactor) {
+  if (currency === 'LOCAL') return (value * convFactor) / fxRate;
+  return value;
+}
+
 function renderProfitPanel() {
   const deal=deals.find(d=>d.id===activeDealId);
   document.getElementById('profit-empty').style.display=deal?'none':'block';
@@ -1073,12 +1143,18 @@ function renderProfitPanel() {
   if(!deal) return;
   document.getElementById('p-deal-name').textContent=deal.name;
 
-  // WAV already includes roll cost per lot — no separate roll cost needed
+  const fxRate = deal.fxRate || 1396;
+  const convFactor = deal.convFactor || 1164;
+  const currency = deal.currency || 'NGN';
+
   const fullWAV = calcWAV(deal, currentLivePrice);
-  const totalPremiums=deal.premiums.reduce((s,p)=>s+p.value,0);
-  const totalOpCosts=deal.opCosts.reduce((s,c)=>s+c.value,0);
   const triggered=deal.triggers.reduce((s,t)=>s+t.vol,0);
 
+  // Update sell price label
+  const sellLabel = document.getElementById('sell-price-label');
+  if (sellLabel) sellLabel.textContent = `Your sell price (${currency}/litre)`;
+
+  // Build cost stack with per-cost currency conversion shown
   let stack=`<div class="cost-row">
     <div>
       <div style="font-size:13px;font-weight:600;">WAV (incl. roll cost per lot)</div>
@@ -1086,73 +1162,80 @@ function renderProfitPanel() {
     </div>
     <div class="mono semi" style="font-size:14px;">${fullWAV?'$'+fullWAV.toFixed(2):'No triggers yet'}</div>
   </div>`;
-  deal.premiums.forEach(p=>{stack+=`<div class="cost-row"><div class="small">${p.label||'Premium'}</div><div class="mono small text-muted">+$${p.value.toFixed(2)}</div></div>`;});
-  deal.opCosts.forEach(c=>{stack+=`<div class="cost-row"><div class="small">${c.label||'Op Cost'}</div><div class="mono small text-muted">+$${c.value.toFixed(2)}</div></div>`;});
-  if(deal.finCost>0) stack+=`<div class="cost-row"><div class="small">Finance Cost (LC)</div><div class="mono small text-muted">+$${deal.finCost.toFixed(2)}</div></div>`;
-  // NOTE: Roll cost NOT shown separately — already included in WAV
-  document.getElementById('cost-stack').innerHTML=stack;
 
-  // FX rate input
-  if (!document.getElementById('fx-rate')) {
-    const fxDiv = document.createElement('div');
-    fxDiv.className = 'field-group mt12';
-    fxDiv.innerHTML = `
-      <div class="field-label">USD/NGN Exchange Rate</div>
-      <input type="number" id="fx-rate" value="1385" placeholder="e.g. 1385" style="max-width:180px;" oninput="updateMargin()"/>
-      <div class="xsmall text-muted mt8">Used to calculate Naira/litre (1 MT = 1,164 litres)</div>`;
-    document.getElementById('extra-costs-list').parentElement.insertBefore(fxDiv, document.getElementById('extra-costs-list'));
+  deal.premiums.forEach(p=>{
+    const usd = costToUSD(p.value, p.currency||'USD', fxRate, convFactor);
+    const tag = p.currency==='LOCAL'?`<span class="xsmall" style="color:var(--amber);margin-left:4px;">${p.value.toFixed(2)} ${currency}/ltr</span>`:'';
+    stack+=`<div class="cost-row"><div class="small">${p.label||'Premium'}${tag}</div><div class="mono small text-muted">+$${usd.toFixed(2)}</div></div>`;
+  });
+
+  deal.opCosts.forEach(c=>{
+    const usd = costToUSD(c.value, c.currency||'USD', fxRate, convFactor);
+    const tag = c.currency==='LOCAL'?`<span class="xsmall" style="color:var(--amber);margin-left:4px;">${c.value.toFixed(2)} ${currency}/ltr</span>`:'';
+    stack+=`<div class="cost-row"><div class="small">${c.label||'Op Cost'}${tag}</div><div class="mono small text-muted">+$${usd.toFixed(2)}</div></div>`;
+  });
+
+  if(deal.finCost>0){
+    const usd = costToUSD(deal.finCost, deal.finCurrency||'USD', fxRate, convFactor);
+    const tag = deal.finCurrency==='LOCAL'?`<span class="xsmall" style="color:var(--amber);margin-left:4px;">${deal.finCost.toFixed(2)} ${currency}/ltr</span>`:'';
+    stack+=`<div class="cost-row"><div class="small">Finance Cost (LC)${tag}</div><div class="mono small text-muted">+$${usd.toFixed(2)}</div></div>`;
   }
 
+  document.getElementById('cost-stack').innerHTML=stack;
   updateMargin();
 }
 
 function updateMargin() {
   const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
   const triggered=deal.triggers.reduce((s,t)=>s+t.vol,0);
+  const fxRate = deal.fxRate || 1396;
+  const convFactor = deal.convFactor || 1164;
+  const currency = deal.currency || 'NGN';
 
-  // WAV already includes roll cost — landing cost = WAV + premium + ops + finance
   const fullWAV = calcWAV(deal, currentLivePrice);
-  const totalPremiums=deal.premiums.reduce((s,p)=>s+p.value,0);
-  const totalOpCosts=deal.opCosts.reduce((s,c)=>s+c.value,0);
+  const totalPremiums = deal.premiums.reduce((s,p)=>s+costToUSD(p.value, p.currency||'USD', fxRate, convFactor),0);
+  const totalOpCosts = deal.opCosts.reduce((s,c)=>s+costToUSD(c.value, c.currency||'USD', fxRate, convFactor),0);
+  const finCostUSD = costToUSD(deal.finCost||0, deal.finCurrency||'USD', fxRate, convFactor);
   let extraTotal=0;
   document.querySelectorAll('[id^="ec-v-"]').forEach(el=>{extraTotal+=parseFloat(el.value||0);});
 
-  // Landing cost = WAV + premium + ops + finance (NO separate roll cost)
-  const landingCost=fullWAV?fullWAV+totalPremiums+totalOpCosts+deal.finCost+extraTotal:null;
-  document.getElementById('p-landing').textContent=landingCost?`$${landingCost.toFixed(2)}/MT`:'—';
+  // Landing cost in USD/MT
+  const landingUSD = fullWAV ? fullWAV + totalPremiums + totalOpCosts + finCostUSD + extraTotal : null;
+  // Landing cost in local currency/litre
+  const landingLocal = landingUSD ? (landingUSD / convFactor) * fxRate : null;
 
-  const sellPrice=parseFloat(document.getElementById('sell-price').value);
-  const fxRate=parseFloat(document.getElementById('fx-rate')?.value||1385);
-  const margin=(landingCost&&sellPrice)?sellPrice-landingCost:null;
+  document.getElementById('p-landing').textContent = landingUSD ? `$${landingUSD.toFixed(2)}/MT` : '—';
 
-  // Naira/litre calculation
-  const LITRES_PER_MT = 1164;
-  const landingNairaPerLitre = landingCost ? (landingCost / LITRES_PER_MT) * fxRate : null;
-  const sellNairaPerLitre = sellPrice ? (sellPrice / LITRES_PER_MT) * fxRate : null;
-  const marginNairaPerLitre = (landingNairaPerLitre && sellNairaPerLitre) ? sellNairaPerLitre - landingNairaPerLitre : null;
+  // Sell price entered in local currency/litre
+  const sellLocal = parseFloat(document.getElementById('sell-price').value) || null;
+  // Convert to USD/MT for reference
+  const sellUSD = sellLocal ? (sellLocal / fxRate) * convFactor : null;
 
-  // Update FX display
-  const fxDisplay = document.getElementById('fx-display');
-  if (!fxDisplay && landingCost) {
-    const d = document.createElement('div');
-    d.id = 'fx-display';
-    d.style.cssText = 'margin-top:12px;padding:12px;background:rgba(37,68,153,.1);border-radius:8px;border:1px solid rgba(37,68,153,.2);';
-    document.getElementById('p-landing').parentElement.parentElement.after(d);
-  }
-  if (document.getElementById('fx-display')) {
-    document.getElementById('fx-display').innerHTML = `
-      <div class="xsmall text-muted" style="margin-bottom:8px;text-transform:uppercase;letter-spacing:.08em;">Naira Conversion (1 MT = 1,164 litres · Rate: ₦${fxRate.toLocaleString()}/USD)</div>
+  // Show USD equivalent of sell price
+  const convEl = document.getElementById('sell-price-converted');
+  if (convEl) convEl.textContent = sellUSD ? `= $${sellUSD.toFixed(2)}/MT` : '';
+
+  // Margin in local/litre (primary) and USD/MT (secondary)
+  const marginLocal = (landingLocal && sellLocal) ? sellLocal - landingLocal : null;
+  const marginUSD = (landingUSD && sellUSD) ? sellUSD - landingUSD : null;
+
+  // Update naira conversion panel
+  const panel = document.getElementById('naira-conversion-panel');
+  if (panel) {
+    panel.innerHTML = landingLocal ? `
+      <div class="xsmall text-muted" style="text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;">${currency} Summary · Rate: ${fxRate.toLocaleString()} · ${convFactor.toLocaleString()} litres/MT</div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
-        <div><div class="xsmall text-muted">Landing Cost</div><div class="mono semi" style="color:var(--blue);">${landingNairaPerLitre?'₦'+landingNairaPerLitre.toFixed(2)+'/ltr':'—'}</div></div>
-        <div><div class="xsmall text-muted">Sell Price</div><div class="mono semi">${sellNairaPerLitre?'₦'+sellNairaPerLitre.toFixed(2)+'/ltr':'—'}</div></div>
-        <div><div class="xsmall text-muted">Margin</div><div class="mono semi" style="color:${marginNairaPerLitre>0?'var(--green)':'var(--red)'};">${marginNairaPerLitre?'₦'+marginNairaPerLitre.toFixed(2)+'/ltr':'—'}</div></div>
-      </div>`;
+        <div><div class="xsmall text-muted">Landing Cost</div><div class="mono semi" style="color:var(--blue);">${currency} ${landingLocal.toFixed(2)}/ltr</div></div>
+        <div><div class="xsmall text-muted">Sell Price</div><div class="mono semi">${sellLocal?currency+' '+sellLocal.toFixed(2)+'/ltr':'—'}</div></div>
+        <div><div class="xsmall text-muted">Margin</div><div class="mono semi" style="color:${marginLocal>0?'var(--green)':'var(--red)'};">${marginLocal?(marginLocal>=0?'+':'')+currency+' '+marginLocal.toFixed(2)+'/ltr':'—'}</div></div>
+      </div>` : '';
   }
 
   const box=document.getElementById('margin-box');
-  const color=margin===null?'var(--muted)':margin>15?'var(--green)':margin>5?'var(--amber)':margin>0?'var(--amber)':'var(--red)';
-  const hint=margin===null?null:margin>15?'✅ Strong margin — position looks profitable':margin>5?'⚠️ Moderate margin — monitor costs closely':margin>0?'⚠️ Thin margin — limited headroom':'❌ Below landing cost — loss-making';
-  if(margin===null){
+  const color = marginLocal===null?'var(--muted)':marginLocal>0?'var(--green)':'var(--red)';
+  const hint = marginLocal===null?null:marginLocal>0?`✅ Position profitable`:`❌ Loss-making`;
+
+  if(marginLocal===null){
     box.style.background='var(--mid)'; box.style.border='1px solid var(--border)';
     box.innerHTML=`<div style="text-align:center;color:var(--muted);"><div style="font-size:28px;margin-bottom:8px;">💡</div><div style="font-size:14px;">${!fullWAV?'Add triggers to calculate':'Enter selling price above'}</div></div>`;
     return;
@@ -1160,12 +1243,12 @@ function updateMargin() {
   box.style.background=`${color}11`; box.style.border=`1px solid ${color}44`;
   box.innerHTML=`
     <div class="xsmall text-muted" style="text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px;">Supply Margin</div>
-    <div class="flex gap16" style="align-items:baseline;flex-wrap:wrap;">
-      <div class="mono bold" style="font-size:48px;color:${color};letter-spacing:-2px;">${margin>=0?'+':''}${margin.toFixed(2)}<span style="font-size:18px;color:var(--muted);"> $/MT</span></div>
-      ${marginNairaPerLitre?`<div class="mono semi" style="font-size:22px;color:${color};">${marginNairaPerLitre>=0?'+':''}₦${marginNairaPerLitre.toFixed(2)}/ltr</div>`:''}
+    <div class="flex gap16" style="align-items:baseline;flex-wrap:wrap;margin-bottom:8px;">
+      <div class="mono bold" style="font-size:40px;color:${color};letter-spacing:-2px;">${marginLocal>=0?'+':''}${currency} ${marginLocal.toFixed(2)}<span style="font-size:16px;color:var(--muted);"> /ltr</span></div>
+      ${marginUSD!==null?`<div class="mono semi" style="font-size:20px;color:${color};">${marginUSD>=0?'+':''}$${marginUSD.toFixed(2)}/MT</div>`:''}
     </div>
-    <div class="small text-muted mt8">On ${triggered.toLocaleString()} MT triggered: <span style="color:${color};font-weight:600;">$${(margin*triggered).toLocaleString(undefined,{maximumFractionDigits:0})}</span></div>
-    <div style="margin-top:16px;padding:10px 14px;background:${color}11;border-radius:8px;border:1px solid ${color}22;font-size:12px;font-weight:600;color:${color};">${hint}</div>`;
+    <div class="small text-muted">On ${triggered.toLocaleString()} MT triggered: <span style="color:${color};font-weight:600;">${currency} ${(marginLocal*convFactor*triggered/1000000).toFixed(3)}M total</span></div>
+    <div style="margin-top:12px;padding:10px 14px;background:${color}11;border-radius:8px;border:1px solid ${color}22;font-size:12px;font-weight:600;color:${color};">${hint}</div>`;
 }
 
 // ─── INIT ─────────────────────────────────────────────────────────────────────
