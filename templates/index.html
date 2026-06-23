@@ -1132,8 +1132,15 @@ function addExtraCost() {
 }
 
 function costToUSD(value, currency, fxRate, convFactor) {
-  if (currency === 'LOCAL') return (value * convFactor) / fxRate;
-  return value;
+  // Convert any cost to $/MT
+  if (currency === 'LOCAL') return (value * convFactor) / fxRate;  // NGN/ltr → $/MT
+  return value;  // already $/MT
+}
+
+function costToLocal(value, currency, fxRate, convFactor) {
+  // Convert any cost to local currency/litre
+  if (currency === 'LOCAL') return value;  // already NGN/ltr
+  return (value / convFactor) * fxRate;  // $/MT → NGN/ltr
 }
 
 function renderProfitPanel() {
@@ -1193,41 +1200,53 @@ function updateMargin() {
   const currency = deal.currency || 'NGN';
 
   const fullWAV = calcWAV(deal, currentLivePrice);
-  const totalPremiums = deal.premiums.reduce((s,p)=>s+costToUSD(p.value, p.currency||'USD', fxRate, convFactor),0);
-  const totalOpCosts = deal.opCosts.reduce((s,c)=>s+costToUSD(c.value, c.currency||'USD', fxRate, convFactor),0);
-  const finCostUSD = costToUSD(deal.finCost||0, deal.finCurrency||'USD', fxRate, convFactor);
+
+  // WAV in both currencies
+  const wavUSD = fullWAV || 0;
+  const wavLocal = fullWAV ? (fullWAV / convFactor) * fxRate : 0;
+
+  // Build landing cost in BOTH currencies simultaneously — each cost converted independently
+  let landingUSD = wavUSD;
+  let landingLocal = wavLocal;
+
+  deal.premiums.forEach(p => {
+    landingUSD += costToUSD(p.value, p.currency||'USD', fxRate, convFactor);
+    landingLocal += costToLocal(p.value, p.currency||'USD', fxRate, convFactor);
+  });
+  deal.opCosts.forEach(c => {
+    landingUSD += costToUSD(c.value, c.currency||'USD', fxRate, convFactor);
+    landingLocal += costToLocal(c.value, c.currency||'USD', fxRate, convFactor);
+  });
+  if (deal.finCost) {
+    landingUSD += costToUSD(deal.finCost, deal.finCurrency||'USD', fxRate, convFactor);
+    landingLocal += costToLocal(deal.finCost, deal.finCurrency||'USD', fxRate, convFactor);
+  }
   let extraTotal=0;
   document.querySelectorAll('[id^="ec-v-"]').forEach(el=>{extraTotal+=parseFloat(el.value||0);});
+  landingUSD += extraTotal;
+  landingLocal += (extraTotal / convFactor) * fxRate;
 
-  // Landing cost in USD/MT
-  const landingUSD = fullWAV ? fullWAV + totalPremiums + totalOpCosts + finCostUSD + extraTotal : null;
-  // Landing cost in local currency/litre
-  const landingLocal = landingUSD ? (landingUSD / convFactor) * fxRate : null;
+  const hasLanding = fullWAV !== null;
 
-  document.getElementById('p-landing').textContent = landingUSD ? `$${landingUSD.toFixed(2)}/MT` : '—';
+  document.getElementById('p-landing').textContent = hasLanding ? `$${landingUSD.toFixed(2)}/MT` : '—';
 
-  // Sell price entered in local currency/litre
   const sellLocal = parseFloat(document.getElementById('sell-price').value) || null;
-  // Convert to USD/MT for reference
   const sellUSD = sellLocal ? (sellLocal / fxRate) * convFactor : null;
 
-  // Show USD equivalent of sell price
   const convEl = document.getElementById('sell-price-converted');
   if (convEl) convEl.textContent = sellUSD ? `= $${sellUSD.toFixed(2)}/MT` : '';
 
-  // Margin in local/litre (primary) and USD/MT (secondary)
-  const marginLocal = (landingLocal && sellLocal) ? sellLocal - landingLocal : null;
-  const marginUSD = (landingUSD && sellUSD) ? sellUSD - landingUSD : null;
+  const marginLocal = (hasLanding && sellLocal) ? sellLocal - landingLocal : null;
+  const marginUSD = (hasLanding && sellUSD) ? sellUSD - landingUSD : null;
 
-  // Update naira conversion panel
   const panel = document.getElementById('naira-conversion-panel');
   if (panel) {
-    panel.innerHTML = landingLocal ? `
+    panel.innerHTML = hasLanding ? `
       <div class="xsmall text-muted" style="text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;">${currency} Summary · Rate: ${fxRate.toLocaleString()} · ${convFactor.toLocaleString()} litres/MT</div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
         <div><div class="xsmall text-muted">Landing Cost</div><div class="mono semi" style="color:var(--blue);">${currency} ${landingLocal.toFixed(2)}/ltr</div></div>
         <div><div class="xsmall text-muted">Sell Price</div><div class="mono semi">${sellLocal?currency+' '+sellLocal.toFixed(2)+'/ltr':'—'}</div></div>
-        <div><div class="xsmall text-muted">Margin</div><div class="mono semi" style="color:${marginLocal>0?'var(--green)':'var(--red)'};">${marginLocal?(marginLocal>=0?'+':'')+currency+' '+marginLocal.toFixed(2)+'/ltr':'—'}</div></div>
+        <div><div class="xsmall text-muted">Margin</div><div class="mono semi" style="color:${marginLocal>0?'var(--green)':'var(--red)'};">${marginLocal!==null?(marginLocal>=0?'+':'')+currency+' '+marginLocal.toFixed(2)+'/ltr':'—'}</div></div>
       </div>` : '';
   }
 
@@ -1237,7 +1256,7 @@ function updateMargin() {
 
   if(marginLocal===null){
     box.style.background='var(--mid)'; box.style.border='1px solid var(--border)';
-    box.innerHTML=`<div style="text-align:center;color:var(--muted);"><div style="font-size:28px;margin-bottom:8px;">💡</div><div style="font-size:14px;">${!fullWAV?'Add triggers to calculate':'Enter selling price above'}</div></div>`;
+    box.innerHTML=`<div style="text-align:center;color:var(--muted);"><div style="font-size:28px;margin-bottom:8px;">💡</div><div style="font-size:14px;">${!hasLanding?'Add triggers to calculate':'Enter selling price above'}</div></div>`;
     return;
   }
   box.style.background=`${color}11`; box.style.border=`1px solid ${color}44`;
