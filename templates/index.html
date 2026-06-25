@@ -648,8 +648,10 @@ async function loadDeals() {
         deals = d.deals;
         renderSidebar();
         checkShowPMSSection();
-        populateLandingDealSelectors();
-        updateICELandingSnippet();
+        setTimeout(() => {
+          populateLandingDealSelectors();
+          updateICELandingSnippet();
+        }, 200);
       }
     }
   } catch(e) { console.log('Load error:',e); }
@@ -666,6 +668,7 @@ function tryLogin() {
     initDashboard();
     loadDeals();
     setTimeout(initChartTooltips, 800);
+    setTimeout(() => { populateLandingDealSelectors(); updateICELandingSnippet(); }, 1500);
   } else {
     document.getElementById('login-error').style.display = 'block';
     document.getElementById('pw-input').value = '';
@@ -687,6 +690,7 @@ function switchPanel(name, btn) {
   if (panel) panel.classList.add('active');
   if (name==='trigger') renderTriggerPanel();
   if (name==='profit') renderProfitPanel();
+  if (name==='market') { populateLandingDealSelectors(); updateICELandingSnippet(); }
   if (name==='deal') {
     document.getElementById('panel-deal').classList.add('active');
   }
