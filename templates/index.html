@@ -115,299 +115,460 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
 .source-note{font-size:11px;color:var(--muted);margin-bottom:16px;padding:8px 14px;background:rgba(42,63,85,.4);border-radius:8px;display:flex;gap:16px;flex-wrap:wrap;}
 .sim-warning{margin-top:16px;padding:12px 16px;background:rgba(255,159,67,.08);border-radius:10px;border:1px solid rgba(255,159,67,.3);font-size:12px;color:var(--amber);}
 </style>
+<style>
+/* SIDEBAR LAYOUT */
+.app-layout{display:flex;flex:1;overflow:hidden;height:calc(100vh - 56px);}
+.sidebar{width:240px;min-width:240px;background:var(--mid);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;}
+.sidebar-section{padding:16px 12px 8px;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-weight:600;}
+.sidebar-tab{display:flex;align-items:center;gap:10px;padding:10px 16px;cursor:pointer;font-size:13px;color:var(--muted);border-left:3px solid transparent;transition:all .15s;}
+.sidebar-tab:hover{background:rgba(255,255,255,.04);color:var(--text);}
+.sidebar-tab.active{background:rgba(37,68,153,.15);color:var(--blue);border-left-color:var(--blue);}
+.sidebar-deal{display:flex;align-items:center;gap:8px;padding:8px 16px;cursor:pointer;font-size:12px;color:var(--muted);border-left:3px solid transparent;transition:all .15s;}
+.sidebar-deal:hover{background:rgba(255,255,255,.04);color:var(--text);}
+.sidebar-deal.active{background:rgba(37,68,153,.1);color:var(--text);border-left-color:var(--blue);}
+.sidebar-deal-name{flex:1;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.main-content{flex:1;overflow-y:auto;padding:28px 28px;}
+.panel{display:none;}.panel.active{display:block;}
+/* PROJECTED VS ACTUAL */
+.pva-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+.pva-label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;font-weight:600;margin-bottom:12px;padding:4px 10px;border-radius:4px;display:inline-block;}
+.pva-projected{background:rgba(37,68,153,.15);color:var(--blue);}
+.pva-actual{background:rgba(105,199,66,.15);color:var(--green);}
+</style>
 </head>
 <body>
 
 <!-- LOGIN -->
-<div id="login">
+<div id="login" style="display:flex;align-items:center;justify-content:center;min-height:100vh;background:linear-gradient(135deg,var(--dark),#0A1520);">
   <div class="login-box">
     <div class="login-icon">⚡</div>
     <div class="login-title">Nepal Trading Intelligence</div>
-    <div class="login-sub">Gasoil Futures Dashboard</div>
+    <div class="login-sub">Energy Markets Dashboard</div>
     <input type="password" id="pw-input" placeholder="Enter access password" style="text-align:center;font-size:16px;padding:12px;margin-bottom:12px;"/>
-    <div class="login-error" id="login-error" style="display:none;">Incorrect password. Try again.</div>
+    <div class="login-error" id="login-error" style="display:none;">Incorrect password.</div>
     <button class="login-btn" onclick="tryLogin()">Access Dashboard</button>
     <div class="login-footer">Nepal Energies Limited — Internal Use Only</div>
   </div>
 </div>
 
 <!-- APP -->
-<div id="app">
+<div id="app" style="display:none;flex-direction:column;min-height:100vh;">
   <!-- TOPBAR -->
   <div class="topbar">
     <div class="topbar-brand">
       <div class="topbar-icon">⚡</div>
       <div>
         <div class="topbar-title">Nepal Trading Intelligence</div>
-        <div class="topbar-sub">Gasoil Futures Dashboard</div>
+        <div class="topbar-sub">Energy Markets Dashboard</div>
       </div>
     </div>
-    <div id="active-deal-badge" style="display:none;" class="deal-badge"></div>
     <button class="signout-btn" onclick="signOut()">Sign out</button>
   </div>
 
-  <!-- TABS -->
-  <div class="tabbar">
-    <div class="tabbar-inner">
-      <button class="tab active" onclick="switchTab('market',this)">📡 Market Monitor</button>
-      <button class="tab" onclick="switchTab('deal',this)">📋 Deal Setup</button>
-      <button class="tab" onclick="switchTab('trigger',this)">⚡ Trigger Calculator</button>
-      <button class="tab" onclick="switchTab('profit',this)">💰 Profitability</button>
-    </div>
-  </div>
+  <!-- SIDEBAR + MAIN -->
+  <div class="app-layout">
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+      <div class="sidebar-section">Navigation</div>
+      <div class="sidebar-tab active" id="nav-market" onclick="switchPanel('market',this)">📡 Market Monitor</div>
+      <div class="sidebar-tab" id="nav-deal" onclick="switchPanel('deal',this)">📋 Deal Setup</div>
+      <div class="sidebar-tab" id="nav-trigger" onclick="switchPanel('trigger',this)">⚡ Trigger Calculator</div>
+      <div class="sidebar-tab" id="nav-profit" onclick="switchPanel('profit',this)">💰 Profitability</div>
 
-  <!-- CONTENT -->
-  <div class="content">
-
-    <!-- MARKET MONITOR -->
-    <div id="panel-market" class="panel active slide-in">
-      <div id="weekend-msg" class="weekend-box" style="display:none;">
-        <div style="font-size:40px;margin-bottom:16px;">🌙</div>
-        <div style="font-size:18px;font-weight:600;margin-bottom:8px;">Market Closed</div>
-        <div style="font-size:13px;color:var(--muted);">ICE Gasoil futures don't trade on weekends. Dashboard resumes Monday (London time).</div>
+      <div class="sidebar-section" style="margin-top:8px;">Deals</div>
+      <div id="sidebar-deals"></div>
+      <div style="padding:12px 16px;">
+        <button onclick="newDeal()" style="width:100%;padding:8px;font-size:12px;background:rgba(37,68,153,.2);color:var(--blue);border:1px solid rgba(37,68,153,.3);border-radius:6px;cursor:pointer;">+ New Deal</button>
       </div>
-      <div id="market-content">
-        <div class="status-bar">
-          <div>
-            <div style="font-size:13px;font-weight:500;">ICE Low Sulphur Gasoil Futures</div>
-            <div class="xsmall text-muted mt8" id="contract-label">Prompt: July ICE · Next: August ICE</div>
-          </div>
-          <div class="flex flex-center gap8">
-            <span id="status-dot" class="pulse" style="width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block;"></span>
-            <span id="status-text" class="small text-muted">Connecting...</span>
-            <span id="countdown-text" class="xsmall text-muted"></span>
-          </div>
-        </div>
+    </div>
 
-        <div class="source-note">
-          <span>📡 <span style="color:var(--green)">MarketWatch</span> — near real-time (manual reference)</span>
-          <span>🔌 <span id="source-label" style="color:var(--amber)">TradingView</span> — auto-refresh 60s</span>
-          <span>⏱ <span style="color:var(--muted)">Barchart/ICE</span> — ~10-15 min delayed</span>
-        </div>
+    <!-- MAIN CONTENT -->
+    <div class="main-content">
 
-        <!-- July ICE -->
-        <div class="price-card prompt mb16">
-          <div class="flex flex-center gap8">
-            <span class="price-label" id="prompt-label">July ICE Gasoil</span>
-            <span class="price-badge" style="background:rgba(37,68,153,.2);color:var(--blue);">PROMPT</span>
-            <span class="price-badge" id="jul-ticker-badge" style="background:var(--border);color:var(--muted);display:none;"></span>
-          </div>
-          <div class="flex flex-between flex-center" style="flex-wrap:wrap;gap:12px;">
+      <!-- MARKET MONITOR -->
+      <div id="panel-market" class="panel active slide-in">
+        <div id="weekend-msg" class="weekend-box" style="display:none;">
+          <div style="font-size:40px;margin-bottom:16px;">🌙</div>
+          <div style="font-size:18px;font-weight:600;margin-bottom:8px;">Market Closed</div>
+          <div style="font-size:13px;color:var(--muted);">ICE Gasoil futures don't trade on weekends.</div>
+        </div>
+        <div id="market-content">
+          <div class="status-bar">
             <div>
-              <div class="price-big mono" id="jul-price">Loading...</div>
-              <div class="price-meta" id="jul-ohlc" style="display:none;">
-                <span>Open: <span class="mono" id="jul-open">—</span></span>
-                <span>High: <span class="mono text-green" id="jul-high">—</span></span>
-                <span>Low: <span class="mono text-red" id="jul-low">—</span></span>
-                <span>Chg: <span class="mono" id="jul-change">—</span></span>
+              <div style="font-size:13px;font-weight:500;">ICE Low Sulphur Gasoil Futures</div>
+              <div class="xsmall text-muted mt8" id="contract-label">Prompt: Jul ICE · Next: Aug ICE</div>
+            </div>
+            <div class="flex flex-center gap8">
+              <span id="status-dot" class="pulse" style="width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block;"></span>
+              <span id="status-text" class="small text-muted">Connecting...</span>
+              <span id="countdown-text" class="xsmall text-muted"></span>
+            </div>
+          </div>
+          <div class="source-note">
+            <span>📡 <span style="color:var(--green)">MarketWatch</span> — near real-time (manual reference)</span>
+            <span>🔌 <span id="source-label" style="color:var(--amber)">TradingView</span> — auto-refresh 60s</span>
+          </div>
+
+          <!-- July ICE -->
+          <div class="price-card prompt mb16">
+            <div class="flex flex-center gap8">
+              <span class="price-label" id="prompt-label">Jul ICE Gasoil</span>
+              <span class="price-badge" style="background:rgba(37,68,153,.2);color:var(--blue);">PROMPT</span>
+            </div>
+            <div class="flex flex-between flex-center" style="flex-wrap:wrap;gap:12px;">
+              <div>
+                <div class="price-big mono" id="jul-price" data-price="">Loading...</div>
+                <div class="price-meta" id="jul-ohlc" style="display:none;">
+                  <span>Open: <span class="mono" id="jul-open">—</span></span>
+                  <span>High: <span class="mono text-green" id="jul-high">—</span></span>
+                  <span>Low: <span class="mono text-red" id="jul-low">—</span></span>
+                  <span>Chg: <span class="mono" id="jul-change">—</span></span>
+                </div>
+                <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;">
+                  <span class="signal" id="jul-signal" style="background:rgba(122,155,191,.1);border:1px solid rgba(122,155,191,.2);color:var(--muted);">⏳ Loading</span>
+                  <span class="signal" id="jul-momentum" style="background:rgba(122,155,191,.1);border:1px solid rgba(122,155,191,.2);color:var(--muted);">⚡ —</span>
+                </div>
+                <div class="xsmall text-muted mt8" id="jul-signal-detail"></div>
               </div>
-              <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;">
-                <span class="signal" id="jul-signal" style="background:rgba(122,155,191,.1);border:1px solid rgba(122,155,191,.2);color:var(--muted);">⏳ Loading</span>
-                <span class="signal" id="jul-momentum" style="background:rgba(122,155,191,.1);border:1px solid rgba(122,155,191,.2);color:var(--muted);">⚡ —</span>
+              <canvas id="chart-jul" width="280" height="60" class="chart-wrap"></canvas>
+            </div>
+          </div>
+
+          <!-- Aug ICE -->
+          <div class="price-card next mb16">
+            <div class="flex flex-center gap8">
+              <span class="price-label" id="next-label">Aug ICE Gasoil</span>
+              <span class="price-badge" style="background:var(--border);color:var(--muted);">NEXT MONTH</span>
+            </div>
+            <div class="flex flex-between flex-center" style="flex-wrap:wrap;gap:12px;">
+              <div>
+                <div class="price-big mono" id="aug-price" data-price="">Loading...</div>
+                <div style="display:flex;gap:10px;margin-top:12px;">
+                  <span class="signal" id="aug-signal" style="background:rgba(122,155,191,.1);border:1px solid rgba(122,155,191,.2);color:var(--muted);">⏳ Loading</span>
+                </div>
               </div>
-              <div class="xsmall text-muted mt8" id="jul-signal-detail"></div>
+              <canvas id="chart-aug" width="280" height="60" class="chart-wrap"></canvas>
             </div>
-            <canvas id="chart-jul" width="280" height="60" class="chart-wrap"></canvas>
           </div>
-        </div>
 
-        <!-- August ICE -->
-        <div class="price-card next mb16">
-          <div class="flex flex-center gap8">
-            <span class="price-label" id="next-label">August ICE Gasoil</span>
-            <span class="price-badge" style="background:var(--border);color:var(--muted);">NEXT MONTH</span>
+          <!-- Spread -->
+          <div class="spread-card mb16">
+            <div class="section-head" id="spread-label">Jul / Aug Spread</div>
+            <div class="grid-3">
+              <div><div class="xsmall text-muted mb8">Current Spread</div><div class="mono bold" style="font-size:28px;color:var(--blue);" id="spread-val">—</div></div>
+              <div><div class="xsmall text-muted mb8">90-Day Avg</div><div class="mono bold" style="font-size:28px;">$12.50</div></div>
+              <div><div class="xsmall text-muted mb8">vs Average</div><div class="mono bold" style="font-size:28px;" id="spread-pct">—</div><div class="xsmall text-muted mt8" id="spread-note"></div></div>
+            </div>
+            <div class="spread-note">💡 <strong id="expiry-note">Jul ICE expires ~9 Jul.</strong> Unpriced volume after expiry rolls to next month at prevailing spread.</div>
           </div>
-          <div class="flex flex-between flex-center" style="flex-wrap:wrap;gap:12px;">
-            <div>
-              <div class="price-big mono" id="aug-price">Loading...</div>
-              <div style="display:flex;gap:10px;margin-top:12px;">
-                <span class="signal" id="aug-signal" style="background:rgba(122,155,191,.1);border:1px solid rgba(122,155,191,.2);color:var(--muted);">⏳ Loading</span>
+
+          <!-- ICE Landing Cost Snippet -->
+          <div id="ice-landing-snippet" style="margin-bottom:16px;">
+            <div style="background:rgba(37,68,153,.08);border:1px solid rgba(37,68,153,.3);border-radius:12px;padding:16px 20px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <div style="font-size:13px;font-weight:600;color:var(--blue);">AGO Import Landing Cost</div>
+                <select id="ice-ref-deal" onchange="updateICELandingSnippet()" style="font-size:11px;padding:4px 8px;background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;max-width:200px;">
+                  <option value="">— Link a deal —</option>
+                </select>
+              </div>
+              <div id="ice-landing-content" style="color:var(--muted);font-size:12px;">Select a deal above to see live landing cost</div>
+            </div>
+          </div>
+
+          <div class="sim-warning" id="sim-warning" style="display:none;">
+            ⚠️ TradingView data feed unreachable — prices simulated. Live tickers: <strong>ICEEUR:ULSN2026</strong> (Jul) · <strong>ICEEUR:ULSQ2026</strong> (Aug).
+          </div>
+
+          <!-- EBOB/PMS Section — shown only when PMS deals exist -->
+          <div id="pms-section" style="display:none;margin-top:24px;">
+            <div style="font-size:13px;font-weight:600;color:var(--green);text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px;"> PMS — EBOB / Gasoline</div>
+            <div class="grid-2">
+              <!-- EBOB Prompt -->
+              <div class="price-card prompt" style="border-color:rgba(105,199,66,.4);">
+                <div class="flex flex-center gap8">
+                  <span class="price-label">EBOB Prompt</span>
+                  <span class="price-badge" style="background:rgba(105,199,66,.2);color:var(--green);">PROMPT</span>
+                </div>
+                <div class="flex flex-between flex-center" style="flex-wrap:wrap;gap:12px;">
+                  <div>
+                    <div class="price-big mono" id="ebob-prompt-display" style="color:var(--green);">—</div>
+                    <div class="price-meta" id="ebob-prompt-meta" style="display:none;">
+                      <span>Open: <span class="mono" id="ebob-open-disp">—</span></span>
+                      <span>High: <span class="mono text-green" id="ebob-high-disp">—</span></span>
+                      <span>Low: <span class="mono text-red" id="ebob-low-disp">—</span></span>
+                    </div>
+                    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+                      <span class="signal" id="ebob-signal" style="background:rgba(122,155,191,.1);border:1px solid rgba(122,155,191,.2);color:var(--muted);">-- Loading</span>
+                      <span class="signal" id="ebob-momentum" style="background:rgba(122,155,191,.1);border:1px solid rgba(122,155,191,.2);color:var(--muted);">* —</span>
+                    </div>
+                    <div class="xsmall text-muted mt8" id="ebob-signal-detail"></div>
+                  </div>
+                  <canvas id="chart-ebob" width="280" height="60" class="chart-wrap"></canvas>
+                </div>
+                <!-- Price entry -->
+                <div style="margin-top:16px;padding:12px;background:rgba(42,63,85,.4);border-radius:8px;">
+                  <div class="xsmall text-muted mb8">Add price point (from Artis screen)</div>
+                  <div style="display:grid;grid-template-columns:1fr 120px 80px;gap:8px;align-items:center;">
+                    <input type="number" id="ebob-price-input" placeholder="e.g. 680.25" style="font-size:16px;font-weight:600;text-align:center;"/>
+                    <select id="ebob-price-type" style="background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 8px;font-size:12px;">
+                      <option value="open">Open</option>
+                      <option value="intraday" selected>Intraday</option>
+                      <option value="close">Close</option>
+                    </select>
+                    <button onclick="addEBOBPrice()" style="background:var(--green);color:#fff;border:none;border-radius:6px;padding:8px;cursor:pointer;font-weight:600;">Add</button>
+                  </div>
+                </div>
+              </div>
+              <!-- EBOB Next Month -->
+              <div class="price-card next">
+                <div class="flex flex-center gap8">
+                  <span class="price-label">EBOB Next Month</span>
+                  <span class="price-badge" style="background:var(--border);color:var(--muted);">NEXT MONTH</span>
+                </div>
+                <div class="flex flex-between flex-center" style="flex-wrap:wrap;gap:12px;">
+                  <div>
+                    <div class="price-big mono" id="ebob-next-display">—</div>
+                    <div style="display:flex;gap:8px;margin-top:12px;">
+                      <span class="signal" id="ebob-next-signal" style="background:rgba(122,155,191,.1);border:1px solid rgba(122,155,191,.2);color:var(--muted);">-- —</span>
+                    </div>
+                  </div>
+                  <canvas id="chart-ebob-next" width="280" height="60" class="chart-wrap"></canvas>
+                </div>
+                <div style="margin-top:16px;padding:12px;background:rgba(42,63,85,.4);border-radius:8px;">
+                  <div class="xsmall text-muted mb8">Next month price</div>
+                  <div style="display:grid;grid-template-columns:1fr 80px;gap:8px;">
+                    <input type="number" id="ebob-next-input" placeholder="e.g. 672.00" style="font-size:16px;font-weight:600;text-align:center;"/>
+                    <button onclick="addEBOBNextPrice()" style="background:var(--blue);color:#fff;border:none;border-radius:6px;padding:8px;cursor:pointer;font-weight:600;">Add</button>
+                  </div>
+                </div>
               </div>
             </div>
-            <canvas id="chart-aug" width="280" height="60" class="chart-wrap"></canvas>
+            <!-- EBOB Spread + history log -->
+            <div class="spread-card mt16">
+              <div class="section-head">EBOB Spread (Prompt / Next)</div>
+              <div class="grid-3">
+                <div><div class="xsmall text-muted mb8">Current Spread</div><div class="mono bold" style="font-size:28px;color:var(--blue);" id="ebob-spread-disp">—</div></div>
+                <div><div class="xsmall text-muted mb8">Today Open</div><div class="mono bold" style="font-size:28px;" id="ebob-open-ref">—</div></div>
+                <div><div class="xsmall text-muted mb8">Today Range</div><div class="mono bold" style="font-size:20px;" id="ebob-range-disp">—</div></div>
+              </div>
+              <div style="margin-top:12px;" id="ebob-log-wrap" style="display:none;">
+                <div class="xsmall text-muted mb8">Today price log</div>
+                <div id="ebob-log" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+                <button onclick="clearEBOBHistory()" style="margin-top:8px;font-size:11px;padding:3px 10px;background:rgba(255,107,107,.1);color:var(--red);border:1px solid rgba(255,107,107,.3);border-radius:4px;cursor:pointer;">Clear today</button>
+              </div>
+            </div>
+            <div class="xsmall text-muted mt8">EBOB = Argus Eurobob Oxy (Artis/subscribed). Enter prices manually throughout the day to build intraday trend.</div>
           </div>
-        </div>
 
-        <!-- Spread -->
-        <div class="spread-card">
-          <div class="section-head" id="spread-label">July / August Spread</div>
-          <div class="grid-3">
-            <div>
-              <div class="xsmall text-muted mb8">Current Spread</div>
-              <div class="mono bold" style="font-size:28px;color:var(--blue);" id="spread-val">—</div>
-            </div>
-            <div>
-              <div class="xsmall text-muted mb8">90-Day Avg</div>
-              <div class="mono bold" style="font-size:28px;">$12.50</div>
-            </div>
-            <div>
-              <div class="xsmall text-muted mb8">vs Average</div>
-              <div class="mono bold" style="font-size:28px;" id="spread-pct">—</div>
-              <div class="xsmall text-muted mt8" id="spread-note"></div>
+          <!-- EBOB Landing Cost Snippet -->
+          <div id="ebob-landing-snippet" style="margin-top:16px;display:none;">
+            <div style="background:rgba(105,199,66,.08);border:1px solid rgba(105,199,66,.3);border-radius:12px;padding:16px 20px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <div style="font-size:13px;font-weight:600;color:var(--green);">Import Landing Cost</div>
+                <select id="ebob-ref-deal" onchange="updateEBOBLandingSnippet()" style="font-size:11px;padding:4px 8px;background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;max-width:200px;">
+                  <option value="">— Link a deal —</option>
+                </select>
+              </div>
+              <div id="ebob-landing-content" style="color:var(--muted);font-size:12px;">Select a deal above to see live landing cost</div>
             </div>
           </div>
-          <div class="spread-note">💡 <strong id="expiry-note">July ICE expires ~9 July.</strong> Unpriced volume after that date rolls to August ICE at prevailing spread.</div>
-        </div>
-
-        <div class="sim-warning" id="sim-warning" style="display:none;">
-          ⚠️ TradingView data feed could not be reached — prices are currently <strong>simulated</strong>. This may be a CORS restriction in your browser. Try disabling any browser extensions or VPN. Live tickers: <strong>ICEEUR:ULSN2026</strong> (July) · <strong>ICEEUR:ULSQ2026</strong> (August).
         </div>
       </div>
-    </div>
 
-    <!-- DEAL SETUP -->
-    <div id="panel-deal" class="panel slide-in">
-      <div id="deal-chips-wrap" style="display:none;margin-bottom:24px;">
-        <div class="section-head">Active Deals</div>
-        <div class="deal-chips" id="deal-chips"></div>
-      </div>
-      <div class="create-box">
-        <div style="font-size:15px;font-weight:600;margin-bottom:20px;">Create New Deal</div>
-
-        <div class="field-group">
-          <div class="field-label">Deal Name</div>
-          <input type="text" id="deal-name" placeholder="e.g. Ghana Bazuka Jun26 / Vitol Dangote"/>
-        </div>
-
-        <div class="field-group">
-          <div class="field-label">Total Volume (MT)</div>
-          <input type="number" id="deal-vol" placeholder="e.g. 20000" style="max-width:200px;"/>
-        </div>
-
-        <!-- Currency Settings -->
-        <div style="background:rgba(37,68,153,.08);border:1px solid rgba(37,68,153,.2);border-radius:10px;padding:16px;margin-bottom:16px;">
-          <div style="font-size:13px;font-weight:600;color:var(--blue);margin-bottom:12px;">💱 Local Currency Settings</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+      <!-- DEAL SETUP -->
+      <div id="panel-deal" class="panel slide-in">
+        <div style="font-size:18px;font-weight:700;margin-bottom:20px;">Deal Setup</div>
+        <div class="create-box">
+          <div style="font-size:15px;font-weight:600;margin-bottom:20px;" id="deal-form-title">Create New Deal</div>
+          <div class="field-group">
+            <div class="field-label">Deal Name</div>
+            <input type="text" id="deal-name" placeholder="e.g. Ghana Bazuka Jun26 / Vitol Dangote"/>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
             <div>
-              <div class="field-label">Currency Code</div>
-              <input type="text" id="deal-currency" placeholder="e.g. NGN, GHS" style="max-width:120px;" value="NGN"/>
+              <div class="field-label mb8">Product</div>
+              <select id="deal-product" style="background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px 12px;font-size:14px;width:100%;">
+                <option value="AGO">AGO — Gasoil</option>
+                <option value="PMS">PMS — Gasoline</option>
+                <option value="DPK">DPK — Kerosene</option>
+                <option value="ATK">ATK — Jet Fuel</option>
+              </select>
             </div>
             <div>
-              <div class="field-label">FX Rate (local per USD)</div>
-              <input type="number" id="deal-fxrate" placeholder="e.g. 1396" value="1396"/>
+              <div class="field-label mb8">Benchmark</div>
+              <select id="deal-benchmark" style="background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px 12px;font-size:14px;width:100%;">
+                <option value="ICE">ICE Futures</option>
+                <option value="EBOB">EBOB (Argus/Artis)</option>
+                <option value="PLATTS">Platts Assessment</option>
+                <option value="FIXED">Fixed Price</option>
+              </select>
             </div>
-            <div>
-              <div class="field-label">Conversion Factor (litres/MT)</div>
-              <input type="number" id="deal-convfactor" placeholder="e.g. 1164" value="1164"/>
+          </div>
+          <div class="field-group">
+            <div class="field-label">Total Volume (MT)</div>
+            <input type="number" id="deal-vol" placeholder="e.g. 20000" style="max-width:200px;"/>
+          </div>
+
+          <!-- Currency Settings -->
+          <div style="background:rgba(37,68,153,.08);border:1px solid rgba(37,68,153,.2);border-radius:10px;padding:16px;margin-bottom:16px;">
+            <div style="font-size:13px;font-weight:600;color:var(--blue);margin-bottom:12px;">💱 Local Currency Settings</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+              <div>
+                <div class="field-label">Currency</div>
+                <select id="deal-currency" style="background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px 10px;font-size:13px;width:100%;">
+                  <option value="NGN">NGN — Naira</option>
+                  <option value="GHS">GHS — Cedis</option>
+                  <option value="USD">USD — Dollar</option>
+                  <option value="EUR">EUR — Euro</option>
+                  <option value="GBP">GBP — Pound</option>
+                </select>
+              </div>
+              <div>
+                <div class="field-label">FX Rate (local/USD)</div>
+                <input type="number" id="deal-fxrate" placeholder="e.g. 1396" value="1396"/>
+              </div>
+              <div>
+                <div class="field-label">Conversion Factor (litres/MT)</div>
+                <input type="number" id="deal-convfactor" placeholder="e.g. 1164" value="1164"/>
+              </div>
             </div>
           </div>
-          <div class="xsmall text-muted" style="margin-top:8px;">Used to convert local currency costs to USD and show profitability in local currency/litre</div>
-        </div>
 
-        <div class="field-group">
-          <div class="field-label">Premiums — add all that apply. Toggle currency per line.</div>
-          <div id="premiums-list"></div>
-          <button class="add-btn" style="color:var(--blue);background:rgba(37,68,153,.15);border:1px solid rgba(37,68,153,.3);" onclick="addPremium()">+ Add Premium</button>
-        </div>
-
-        <div class="field-group">
-          <div class="field-label">Operational Costs — freight, inspection, demurrage, etc. Toggle currency per line.</div>
-          <div id="opcosts-list"></div>
-          <button class="add-btn" style="color:var(--blue);background:rgba(37,68,153,.15);border:1px solid rgba(37,68,153,.3);" onclick="addOpCost()">+ Add Cost</button>
-        </div>
-
-        <div class="field-group">
-          <div class="field-label" id="fin-cost-label">Finance Cost — LC carry cost, interest, etc.</div>
-          <div style="display:grid;grid-template-columns:160px 120px;gap:8px;align-items:center;">
-            <input type="number" id="deal-fin" placeholder="e.g. 2.50"/>
-            <select id="deal-fin-currency" style="background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px 12px;font-size:13px;">
-              <option value="USD">$/MT</option>
-              <option value="LOCAL">Local/ltr</option>
-            </select>
+          <div class="field-group">
+            <div class="field-label">Premiums — toggle currency per line</div>
+            <div id="premiums-list"></div>
+            <button class="add-btn" style="color:var(--blue);background:rgba(37,68,153,.15);border:1px solid rgba(37,68,153,.3);" onclick="addPremium()">+ Add Premium</button>
           </div>
-        </div>
-
-        <button class="create-btn" style="background:linear-gradient(135deg,var(--blue),var(--blue-dim));" onclick="createDeal()">Create Deal</button>
-      </div>
-    </div>
-
-    <!-- TRIGGER CALCULATOR -->
-    <div id="panel-trigger" class="panel slide-in">
-      <div id="trigger-empty" class="empty-box">
-        <div style="font-size:32px;margin-bottom:12px;">📋</div>
-        <div style="font-size:15px;font-weight:500;">No deal selected</div>
-        <div class="small mt8">Create or select a deal in the Deal Setup tab first</div>
-      </div>
-      <div id="trigger-content" style="display:none;">
-        <div class="deal-header">
-          <div class="xsmall text-muted mb8">Active Deal</div>
-          <div style="font-size:18px;font-weight:700;color:var(--blue);margin-bottom:16px;" id="tc-deal-name"></div>
-          <div class="grid-4" id="tc-stats"></div>
-          <div class="mt16">
-            <div class="flex flex-between xsmall text-muted mb8"><span>Trigger progress</span><span id="tc-pct">0%</span></div>
-            <div class="progress-bar-track"><div class="progress-bar-fill" id="tc-progress" style="width:0%"></div></div>
+          <div class="field-group">
+            <div class="field-label">Operational Costs — toggle currency per line</div>
+            <div id="opcosts-list"></div>
+            <button class="add-btn" style="color:var(--blue);background:rgba(37,68,153,.15);border:1px solid rgba(37,68,153,.3);" onclick="addOpCost()">+ Add Cost</button>
           </div>
-        </div>
-        <div class="grid-2 mb20">
-          <div class="input-box">
-            <div style="font-size:14px;font-weight:600;margin-bottom:16px;">Record Trigger</div>
-            <div class="field-group"><div class="field-label">Volume (MT)</div><input type="number" id="t-vol" placeholder="e.g. 5000"/></div>
-            <div class="field-group"><div class="field-label">Trigger Price ($/MT)</div><input type="number" id="t-price" placeholder="e.g. 1054.12"/></div>
-            <button class="action-btn" style="background:var(--green);" onclick="addTrigger()">✓ Record Trigger</button>
-          </div>
-          <div class="input-box">
-            <div style="font-size:14px;font-weight:600;margin-bottom:16px;">Record Roll</div>
-            <div class="field-group"><div class="field-label">Volume to Roll (MT)</div><input type="number" id="r-vol" placeholder="e.g. 10000"/></div>
-            <div class="field-group"><div class="field-label">Roll Cost ($/MT)</div><input type="number" id="r-cost" placeholder="e.g. 16.75"/></div>
-            <div class="field-group"><div class="field-label">Note (optional)</div><input type="text" id="r-note" placeholder="e.g. Bazuka approved Jun/Jul roll"/></div>
-            <button class="action-btn" style="background:var(--blue);" onclick="addRoll()">↻ Record Roll</button>
-          </div>
-        </div>
-        <div class="avg-box">
-          <div style="font-size:14px;font-weight:600;margin-bottom:16px;">Weighted Average & Projection</div>
-          <div class="grid-3 mb16" id="avg-stats"></div>
-          <div class="flex gap12" style="align-items:flex-end;">
-            <div style="flex:1;">
-              <div class="field-label" id="proj-label">If I lock remaining volume at... ($/MT)</div>
-              <input type="number" id="proj-price" placeholder="Enter a price to simulate" oninput="updateProjection()"/>
+          <div class="field-group">
+            <div class="field-label">Finance Cost</div>
+            <div style="display:grid;grid-template-columns:160px 120px;gap:8px;align-items:center;">
+              <input type="number" id="deal-fin" placeholder="e.g. 2.50"/>
+              <select id="deal-fin-currency" style="background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px 12px;font-size:13px;">
+                <option value="USD">$/MT</option>
+                <option value="LOCAL">local/ltr</option>
+              </select>
             </div>
-            <div id="proj-result" style="display:none;padding:10px 20px;background:rgba(37,68,153,.15);border:1px solid rgba(37,68,153,.3);border-radius:8px;font-size:13px;color:var(--blue);font-weight:600;white-space:nowrap;"></div>
           </div>
-        </div>
-        <div id="trigger-log-wrap" style="display:none;" class="card mb16">
-          <div style="font-size:13px;font-weight:600;margin-bottom:12px;">Trigger Log</div>
-          <table class="log-table"><thead><tr><th>#</th><th>Volume (MT)</th><th>Trigger Price</th><th>Roll Cost</th><th>All-in Cost</th><th>Value ($)</th><th></th></tr></thead>
-          <tbody id="trigger-log"></tbody></table>
-        </div>
-        <div id="roll-log-wrap" style="display:none;" class="card">
-          <div style="font-size:13px;font-weight:600;margin-bottom:12px;">Roll Log</div>
-          <table class="log-table"><thead><tr><th>#</th><th>Volume (MT)</th><th>Roll Cost ($/MT)</th><th>Total Cost ($)</th><th>Note</th><th></th></tr></thead>
-          <tbody id="roll-log"></tbody></table>
+          <div style="display:flex;gap:12px;">
+            <button class="create-btn" id="deal-submit-btn" style="background:linear-gradient(135deg,var(--blue),var(--blue-dim));" onclick="submitDeal()">Create Deal</button>
+            <button id="deal-cancel-btn" style="display:none;padding:12px 20px;background:rgba(42,63,85,.5);color:var(--muted);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:14px;" onclick="cancelEdit()">Cancel</button>
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- PROFITABILITY -->
-    <div id="panel-profit" class="panel slide-in">
-      <div id="profit-empty" class="empty-box">
-        <div style="font-size:32px;margin-bottom:12px;">💰</div>
-        <div style="font-size:15px;font-weight:500;">No deal selected</div>
-        <div class="small mt8">Select a deal in the Deal Setup tab first</div>
-      </div>
-      <div id="profit-content" style="display:none;">
-        <div class="grid-2">
-          <div class="card">
-            <div style="font-size:15px;font-weight:600;margin-bottom:4px;" id="p-deal-name"></div>
-            <div class="small text-muted mb20">All costs converted to $/MT</div>
-            <div id="cost-stack"></div>
-            <div class="field-group mt12">
-              <div class="field-label">Additional one-off costs ($/MT)</div>
-              <div id="extra-costs-list"></div>
-              <button class="add-btn mt8" style="color:var(--muted);background:rgba(42,63,85,.5);border:1px solid var(--border);" onclick="addExtraCost()">+ Add one-off cost</button>
+      <!-- TRIGGER CALCULATOR -->
+      <div id="panel-trigger" class="panel slide-in">
+        <div style="font-size:18px;font-weight:700;margin-bottom:20px;">Trigger Calculator</div>
+        <div id="trigger-empty" class="empty-box">
+          <div style="font-size:32px;margin-bottom:12px;">⚡</div>
+          <div style="font-size:15px;font-weight:500;">Select a deal from the sidebar</div>
+          <div class="small mt8 text-muted">Click any deal on the left to view its trigger calculator</div>
+        </div>
+        <div id="trigger-content" style="display:none;">
+          <div class="deal-header">
+            <div class="xsmall text-muted mb8">Active Deal</div>
+            <div style="font-size:18px;font-weight:700;color:var(--blue);margin-bottom:4px;" id="tc-deal-name"></div>
+            <div id="benchmark-ref" style="font-size:12px;color:var(--muted);margin-bottom:16px;"></div>
+            <div class="grid-4" id="tc-stats"></div>
+            <div class="mt16">
+              <div class="flex flex-between xsmall text-muted mb8"><span>Trigger progress</span><span id="tc-pct">0%</span></div>
+              <div class="progress-bar-track"><div class="progress-bar-fill" id="tc-progress" style="width:0%"></div></div>
             </div>
-            <div style="height:1px;background:var(--border);margin:12px 0;"></div>
-            <div class="cost-row">
-              <div style="font-size:13px;font-weight:600;">Total Landing Cost</div>
-              <div class="mono semi" style="font-size:14px;color:var(--blue);" id="p-landing">—</div>
-            </div>
-            <!-- Local currency conversion panel -->
-            <div id="naira-conversion-panel" style="margin-top:12px;padding:12px;background:rgba(37,68,153,.08);border-radius:8px;border:1px solid rgba(37,68,153,.2);"></div>
           </div>
-          <div style="display:flex;flex-direction:column;gap:16px;">
+          <div class="grid-2 mb20">
+            <div class="input-box">
+              <div style="font-size:14px;font-weight:600;margin-bottom:16px;">Record Trigger</div>
+              <div class="field-group"><div class="field-label">Volume (MT)</div><input type="number" id="t-vol" placeholder="e.g. 5000"/></div>
+              <div class="field-group"><div class="field-label">Price ($/MT)</div><input type="number" id="t-price" placeholder="e.g. 876.25"/></div>
+              <button class="action-btn" style="background:var(--green);" onclick="addTrigger()">✓ Record Trigger</button>
+            </div>
+            <div class="input-box">
+              <div style="font-size:14px;font-weight:600;margin-bottom:16px;">Record Roll</div>
+              <div class="field-group"><div class="field-label">Volume to Roll (MT)</div><input type="number" id="r-vol" placeholder="e.g. 10000"/></div>
+              <div class="field-group"><div class="field-label">Roll Cost ($/MT)</div><input type="number" id="r-cost" placeholder="e.g. 16.75"/></div>
+              <div class="field-group"><div class="field-label">Note (optional)</div><input type="text" id="r-note" placeholder="e.g. Jun/Jul roll approved"/></div>
+              <button class="action-btn" style="background:var(--blue);" onclick="addRoll()">↻ Record Roll</button>
+            </div>
+          </div>
+          <div class="avg-box mb20">
+            <div style="font-size:14px;font-weight:600;margin-bottom:16px;">Weighted Average & Projection</div>
+            <div class="grid-4 mb16" id="avg-stats"></div>
+            <div class="flex gap12" style="align-items:flex-end;">
+              <div style="flex:1;">
+                <div class="field-label mb8" id="proj-label">Simulate locking remaining volume at... ($/MT)</div>
+                <input type="number" id="proj-price" placeholder="Enter a price to simulate" oninput="updateProjection()"/>
+              </div>
+              <div id="proj-result" style="display:none;padding:10px 20px;background:rgba(37,68,153,.15);border:1px solid rgba(37,68,153,.3);border-radius:8px;font-size:13px;color:var(--blue);font-weight:600;white-space:nowrap;"></div>
+            </div>
+          </div>
+          <div id="trigger-log-wrap" style="display:none;" class="card mb16">
+            <div style="font-size:13px;font-weight:600;margin-bottom:12px;">Trigger Log</div>
+            <table class="log-table"><thead><tr><th>#</th><th>Volume (MT)</th><th>Trigger Price</th><th>Roll Cost</th><th>All-in</th><th>Value ($)</th><th></th></tr></thead>
+            <tbody id="trigger-log"></tbody></table>
+          </div>
+          <div id="roll-log-wrap" style="display:none;" class="card">
+            <div style="font-size:13px;font-weight:600;margin-bottom:12px;">Roll Log</div>
+            <table class="log-table"><thead><tr><th>#</th><th>Volume (MT)</th><th>Roll Cost ($/MT)</th><th>Total Cost ($)</th><th>Note</th><th></th></tr></thead>
+            <tbody id="roll-log"></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- PROFITABILITY -->
+      <div id="panel-profit" class="panel slide-in">
+        <div style="font-size:18px;font-weight:700;margin-bottom:20px;">Profitability</div>
+        <div id="profit-empty" class="empty-box">
+          <div style="font-size:32px;margin-bottom:12px;">💰</div>
+          <div style="font-size:15px;font-weight:500;">Select a deal from the sidebar</div>
+          <div class="small mt8 text-muted">Click any deal on the left to view its profitability</div>
+        </div>
+        <div id="profit-content" style="display:none;">
+          <div style="font-size:16px;font-weight:700;margin-bottom:4px;" id="p-deal-name"></div>
+          <div style="margin-bottom:20px;" id="p-deal-badges"></div>
+          <!-- PROJECTED vs ACTUAL -->
+          <div class="pva-grid mb20">
+            <!-- PROJECTED -->
+            <div class="card">
+              <div class="pva-label pva-projected">📊 Projected</div>
+              <div id="proj-cost-stack"></div>
+              <div class="field-group mt12">
+                <div class="field-label">Additional one-off costs ($/MT)</div>
+                <div id="extra-costs-list"></div>
+                <button class="add-btn mt8" style="color:var(--muted);background:rgba(42,63,85,.5);border:1px solid var(--border);" onclick="addExtraCost()">+ Add cost</button>
+              </div>
+              <div style="height:1px;background:var(--border);margin:12px 0;"></div>
+              <div class="cost-row">
+                <div style="font-size:13px;font-weight:600;">Projected Landing Cost</div>
+                <div class="mono semi" style="font-size:14px;color:var(--blue);" id="p-landing-proj">—</div>
+              </div>
+              <div id="proj-ngn-summary" style="margin-top:8px;padding:10px;background:rgba(37,68,153,.08);border-radius:8px;border:1px solid rgba(37,68,153,.2);font-size:12px;"></div>
+            </div>
+            <!-- ACTUAL -->
+            <div class="card">
+              <div class="pva-label pva-actual">✅ Actual</div>
+              <div class="xsmall text-muted mb12">Enter actual confirmed costs as they come in</div>
+              <div id="actual-costs-list"></div>
+              <button class="add-btn mt8 mb12" style="color:var(--green);background:rgba(105,199,66,.1);border:1px solid rgba(105,199,66,.3);" onclick="addActualCost()">+ Add Actual Cost</button>
+              <div style="height:1px;background:var(--border);margin:12px 0;"></div>
+              <div class="cost-row">
+                <div style="font-size:13px;font-weight:600;">Actual Landing Cost</div>
+                <div class="mono semi" style="font-size:14px;color:var(--green);" id="p-landing-actual">—</div>
+              </div>
+              <div id="actual-ngn-summary" style="margin-top:8px;padding:10px;background:rgba(105,199,66,.08);border-radius:8px;border:1px solid rgba(105,199,66,.2);font-size:12px;"></div>
+            </div>
+          </div>
+
+          <!-- SELLING PRICE + MARGIN -->
+          <div class="grid-2 mb20">
             <div class="card">
               <div style="font-size:14px;font-weight:600;margin-bottom:12px;">Selling Price</div>
-              <div class="field-label" id="sell-price-label">Your sell price (local currency/litre)</div>
-              <input type="number" id="sell-price" placeholder="e.g. 1630.23" style="font-size:18px;font-weight:600;text-align:center;" oninput="updateMargin()"/>
+              <div class="field-label mb8" id="sell-price-label">Your sell price (local currency/litre)</div>
+              <input type="number" id="sell-price" placeholder="e.g. 1630.23" style="font-size:18px;font-weight:600;text-align:center;" oninput="saveSellPrice(this.value);updateMargin()"/>
               <div class="xsmall text-muted mt8" id="sell-price-converted"></div>
             </div>
             <div class="margin-box card" id="margin-box">
@@ -417,670 +578,883 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
               </div>
             </div>
           </div>
+
+          <!-- SALES SUMMARY -->
+          <div class="card mb20">
+            <div style="font-size:14px;font-weight:600;margin-bottom:16px;">Sales Summary</div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px;" id="sales-summary-grid"></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr 36px;gap:8px;align-items:center;" class="xsmall text-muted mb8">
+              <div>Customer</div><div>Volume (litres)</div><div>Revenue (local)</div><div>Date</div><div></div>
+            </div>
+            <div id="sales-rows"></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr 36px;gap:8px;align-items:center;margin-top:8px;">
+              <input type="text" id="sale-customer" placeholder="Customer" style="font-size:12px;padding:6px 10px;"/>
+              <input type="number" id="sale-vol" placeholder="Litres" style="font-size:12px;padding:6px 10px;"/>
+              <input type="number" id="sale-revenue" placeholder="Revenue (local)" style="font-size:12px;padding:6px 10px;"/>
+              <input type="date" id="sale-date" style="font-size:11px;padding:6px 8px;"/>
+              <button onclick="addSale()" style="background:var(--green);color:#fff;border:none;border-radius:6px;padding:6px 8px;cursor:pointer;font-size:14px;">+</button>
+            </div>
+          </div>
+
+          <!-- FX SCHEDULE -->
+          <div class="card">
+            <div style="font-size:14px;font-weight:600;margin-bottom:16px;">FX Schedule (LC Funding)</div>
+            <div id="fx-wav-display" style="display:none;margin-bottom:12px;padding:10px;background:rgba(37,68,153,.1);border-radius:8px;border:1px solid rgba(37,68,153,.2);font-size:13px;"></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr 80px 36px;gap:8px;align-items:center;" class="xsmall text-muted mb8">
+              <div>USD Amount</div><div>Rate (local/USD)</div><div>Local Amount</div><div>Date</div><div></div>
+            </div>
+            <div id="fx-rows"></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr 80px 36px;gap:8px;align-items:center;margin-top:8px;">
+              <input type="number" id="fx-usd" placeholder="USD amount" style="font-size:12px;padding:6px 10px;" oninput="calcFXPreview()"/>
+              <input type="number" id="fx-rate-input" placeholder="Rate" style="font-size:12px;padding:6px 10px;" oninput="calcFXPreview()"/>
+              <div id="fx-preview" class="mono xsmall text-muted">—</div>
+              <input type="date" id="fx-date" style="font-size:11px;padding:6px 8px;"/>
+              <button onclick="addFX()" style="background:var(--blue);color:#fff;border:none;border-radius:6px;padding:6px 8px;cursor:pointer;font-size:14px;">+</button>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
 
-  </div><!-- /content -->
+    </div><!-- /main-content -->
+  </div><!-- /app-layout -->
 </div><!-- /app -->
 
 <script>
-// ─── BACKEND CONFIG ──────────────────────────────────────────────────────────
 const BACKEND_URL = "https://web-production-31d7f.up.railway.app";
 const PASSWORD = "nepal2026";
 
-// ─── STATE ───────────────────────────────────────────────────────────────────
+// --- STATE -------------------------------------------------------------------
 let deals = [];
-let activeDealId = null;
-let premiumRows = [];
-let opCostRows = [];
-let extraCostRows = [];
-let julHistory = [];
-let augHistory = [];
-let liveStatus = "connecting";
+let activeDealId = null;  // currently selected deal (shared across trigger + profit)
+let currentLivePrice = null;
+let julHistory = [], augHistory = [];
 let refreshCountdown = 60;
-let countdownTimer = null;
-let fetchTimer = null;
-let currentLivePrice = null;  // tracks live price for auto-population
+let fetchTimer = null, countdownTimer = null;
 
-// ─── PERSISTENCE ─────────────────────────────────────────────────────────────
+// --- PERSISTENCE -------------------------------------------------------------
 function saveDeals() {
-  try {
-    fetch(`${BACKEND_URL}/deals`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ deals })
-    });
-  } catch(e) { console.log('Save error:', e); }
+  fetch(BACKEND_URL + '/deals', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({deals})
+  }).catch(e=>console.log('Save error:',e));
 }
 
 async function loadDeals() {
   try {
-    const r = await fetch(`${BACKEND_URL}/deals`);
+    const r = await fetch(BACKEND_URL + '/deals');
     if (r.ok) {
       const d = await r.json();
       if (d.deals && d.deals.length > 0) {
         deals = d.deals;
-        activeDealId = deals[deals.length - 1].id;
-        updateActiveBadge();
-        renderDealChips();
+        renderSidebar();
+        checkShowPMSSection();
+        populateLandingDealSelectors();
+        updateICELandingSnippet();
       }
     }
-  } catch(e) { console.log('Load error:', e); }
+  } catch(e) { console.log('Load error:',e); }
 }
 
-// ─── CONTRACT MONTHS ──────────────────────────────────────────────────────────
-const MONTH_CODES = ['F','G','H','J','K','M','N','Q','U','V','X','Z'];
-const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-
-function getContracts() {
-  const now = new Date();
-  const m = now.getMonth();
-  const d = now.getDate();
-  let promptIdx = d >= 7 ? (m + 1) % 12 : m;
-  let nextIdx = (promptIdx + 1) % 12;
-  const year = now.getFullYear();
-  const promptYear = promptIdx < m ? year + 1 : year;
-  const nextYear = nextIdx < promptIdx ? promptYear + 1 : promptYear;
-  return {
-    prompt: MONTH_NAMES[promptIdx], next: MONTH_NAMES[nextIdx],
-    promptCode: `ICEEUR:ULS${MONTH_CODES[promptIdx]}${promptYear}`,
-    nextCode: `ICEEUR:ULS${MONTH_CODES[nextIdx]}${nextYear}`,
-  };
-}
-
-// ─── LOGIN ────────────────────────────────────────────────────────────────────
-document.getElementById('pw-input').addEventListener('keydown', e => { if(e.key==='Enter') tryLogin(); });
-
+// --- LOGIN --------------------------------------------------------------------
+document.getElementById('pw-input').addEventListener('keydown', e=>{ if(e.key==='Enter') tryLogin(); });
 function tryLogin() {
-  const pw = document.getElementById('pw-input').value;
-  if (pw === PASSWORD) {
+  if (document.getElementById('pw-input').value === PASSWORD) {
     document.getElementById('login').style.display = 'none';
     const app = document.getElementById('app');
     app.style.display = 'flex';
     app.style.flexDirection = 'column';
     initDashboard();
     loadDeals();
-    setTimeout(initChartTooltips, 500);
+    setTimeout(initChartTooltips, 800);
   } else {
     document.getElementById('login-error').style.display = 'block';
     document.getElementById('pw-input').value = '';
-    document.getElementById('pw-input').focus();
   }
 }
-
 function signOut() {
   document.getElementById('app').style.display = 'none';
   document.getElementById('login').style.display = 'flex';
   document.getElementById('pw-input').value = '';
-  clearInterval(fetchTimer);
-  clearInterval(countdownTimer);
+  clearInterval(fetchTimer); clearInterval(countdownTimer);
 }
 
-// ─── TABS ─────────────────────────────────────────────────────────────────────
-function switchTab(name, btn) {
-  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+// --- SIDEBAR + NAVIGATION ----------------------------------------------------
+function switchPanel(name, btn) {
+  document.querySelectorAll('.sidebar-tab').forEach(t=>t.classList.remove('active'));
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
-  btn.classList.add('active');
-  document.getElementById('panel-'+name).classList.add('active');
+  if (btn) btn.classList.add('active');
+  const panel = document.getElementById('panel-' + name);
+  if (panel) panel.classList.add('active');
   if (name==='trigger') renderTriggerPanel();
   if (name==='profit') renderProfitPanel();
-  if (name==='deal') renderDealChips();
+  if (name==='deal') {
+    document.getElementById('panel-deal').classList.add('active');
+  }
 }
 
-// ─── MARKET MONITOR ──────────────────────────────────────────────────────────
-function initDashboard() {
-  const contracts = getContracts();
-  const day = new Date().getDay();
-  document.getElementById('contract-label').textContent = `Prompt: ${contracts.prompt} ICE · Next: ${contracts.next} ICE`;
-  document.getElementById('prompt-label').textContent = `${contracts.prompt} ICE Gasoil`;
-  document.getElementById('next-label').textContent = `${contracts.next} ICE Gasoil`;
-  document.getElementById('spread-label').textContent = `${contracts.prompt} / ${contracts.next} Spread`;
-  document.getElementById('expiry-note').textContent = `${contracts.prompt} ICE expires ~9 ${contracts.prompt}.`;
+function selectDeal(id) {
+  activeDealId = id;
+  renderSidebar();
+  renderTriggerPanel();
+  renderProfitPanel();
+}
 
-  if (day === 0 || day === 6) {
-    document.getElementById('weekend-msg').style.display = 'block';
-    document.getElementById('market-content').style.display = 'none';
+function renderSidebar() {
+  const container = document.getElementById('sidebar-deals');
+  if (!container) return;
+  if (deals.length === 0) {
+    container.innerHTML = '<div style="padding:8px 16px;font-size:12px;color:var(--muted);">No deals yet</div>';
+    return;
+  }
+  container.innerHTML = '';
+  deals.forEach(d => {
+    const isActive = d.id === activeDealId;
+    const bColor = d.benchmark==='EBOB'?'var(--green)':d.benchmark==='PLATTS'?'var(--amber)':d.benchmark==='FIXED'?'var(--muted)':'var(--blue)';
+    
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:relative;';
+    
+    const div = document.createElement('div');
+    div.className = 'sidebar-deal' + (isActive?' active':'');
+    
+    const nameEl = document.createElement('div');
+    nameEl.className = 'sidebar-deal-name';
+    nameEl.textContent = d.name;
+    
+    const badge = document.createElement('span');
+    badge.style.cssText = 'font-size:9px;padding:1px 5px;border-radius:4px;background:rgba(37,68,153,.2);color:' + bColor + ';';
+    badge.textContent = d.product||'AGO';
+    
+    const editBtn = document.createElement('button');
+    editBtn.textContent = 'Edit';
+    editBtn.style.cssText = 'font-size:10px;padding:1px 6px;background:rgba(37,68,153,.2);color:var(--blue);border:none;border-radius:4px;cursor:pointer;margin-left:4px;';
+    editBtn.onclick = function(e) { e.stopPropagation(); editDeal(d.id); };
+    
+    div.appendChild(nameEl);
+    div.appendChild(badge);
+    div.appendChild(editBtn);
+    div.onclick = function() { selectDeal(d.id); };
+    wrap.appendChild(div);
+    container.appendChild(wrap);
+  });
+}
+
+// --- MARKET MONITOR ----------------------------------------------------------
+const MONTH_CODES = ['F','G','H','J','K','M','N','Q','U','V','X','Z'];
+const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+function getContracts() {
+  const now = new Date(), m = now.getMonth(), d = now.getDate();
+  let promptIdx = d >= 7 ? (m+1)%12 : m;
+  let nextIdx = (promptIdx+1)%12;
+  const year = now.getFullYear();
+  const promptYear = promptIdx < m ? year+1 : year;
+  const nextYear = nextIdx < promptIdx ? promptYear+1 : promptYear;
+  return {
+    prompt: MONTH_NAMES[promptIdx], next: MONTH_NAMES[nextIdx],
+    promptCode: 'ICEEUR:ULS' + MONTH_CODES[promptIdx] + promptYear,
+    nextCode: 'ICEEUR:ULS' + MONTH_CODES[nextIdx] + nextYear
+  };
+}
+
+function initDashboard() {
+  const c = getContracts(), day = new Date().getDay();
+  document.getElementById('contract-label').textContent = 'Prompt: ' + c.prompt + ' ICE . Next: ' + c.next + ' ICE';
+  document.getElementById('prompt-label').textContent = c.prompt + ' ICE Gasoil';
+  document.getElementById('next-label').textContent = c.next + ' ICE Gasoil';
+  document.getElementById('spread-label').textContent = c.prompt + ' / ' + c.next + ' Spread';
+  document.getElementById('expiry-note').textContent = c.prompt + ' ICE expires ~9 ' + c.prompt + '.';
+  if (day===0||day===6) {
+    document.getElementById('weekend-msg').style.display='block';
+    document.getElementById('market-content').style.display='none';
     return;
   }
   fetchPrices();
   fetchTimer = setInterval(fetchPrices, 60000);
-  countdownTimer = setInterval(() => {
-    refreshCountdown = Math.max(0, refreshCountdown - 1);
+  countdownTimer = setInterval(()=>{
+    refreshCountdown = Math.max(0, refreshCountdown-1);
     const el = document.getElementById('countdown-text');
-    if (el) el.textContent = `· Refresh in ${refreshCountdown}s`;
+    if (el) el.textContent = '. Refresh in ' + refreshCountdown + 's';
   }, 1000);
 }
 
 async function fetchPrices() {
   refreshCountdown = 60;
   try {
-    const r = await fetch(`${BACKEND_URL}/prices`);
+    const r = await fetch(BACKEND_URL + '/prices');
     if (r.ok) {
       const d = await r.json();
       if (d.prompt && d.prompt.price) {
         currentLivePrice = d.prompt.price;
-        updatePrice('jul', { price: d.prompt.price, open: d.prompt.open, high: d.prompt.high, low: d.prompt.low, change: d.prompt.change });
-        if (d.prompt.signal) applyBackendSignal('jul', d.prompt.signal);
-        if (d.next && d.next.price) updatePrice('aug', { price: d.next.price });
+        updatePrice('jul', d.prompt);
+        if (d.prompt.signal) applySignal('jul', d.prompt.signal);
+        if (d.next && d.next.price) updatePrice('aug', d.next);
         else simulateAug();
-        setStatus('live', `Live · ${d.source || 'Backend'} · ${d.tick_count || 0} ticks`);
+        setStatus('live', 'Live . ' + (d.source||'Backend') + ' . ' + (d.tick_count||0) + ' ticks');
         updateSpread();
-        // Auto-update trigger panel projection with live price
-        autoUpdateLiveProjection();
+        autoUpdateProjection();
+        updateICELandingSnippet();
         return;
       }
     }
-  } catch(e) { console.log('Fetch error:', e); }
-  simulatePrice('jul');
-  simulateAug();
-  setStatus('simulated');
+  } catch(e) {}
+  simulatePrice('jul'); simulateAug(); setStatus('simulated');
   updateSpread();
 }
 
-function autoUpdateLiveProjection() {
-  if (!currentLivePrice) return;
-  const deal = deals.find(d => d.id === activeDealId);
-  if (!deal) return;
-  // Auto-populate projection with live price
-  const projInput = document.getElementById('proj-price');
-  if (projInput && !projInput.dataset.manualOverride) {
-    projInput.value = currentLivePrice.toFixed(2);
-    updateProjection();
-  }
-  // Update live price display on trigger panel
-  const liveEl = document.getElementById('live-price-display');
-  if (liveEl) liveEl.textContent = `$${currentLivePrice.toFixed(2)}`;
-}
-
 function updatePrice(leg, data) {
-  const el = document.getElementById(`${leg}-price`);
+  const el = document.getElementById(leg+'-price');
   if (!el) return;
-  const prev = parseFloat(el.dataset.price || data.price);
-  el.textContent = `$${data.price.toFixed(2)}`;
-  el.style.color = data.price >= prev ? 'var(--green)' : 'var(--red)';
-  setTimeout(() => { el.style.color = 'var(--text)'; }, 1500);
+  const prev = parseFloat(el.dataset.price||data.price);
+  el.textContent = '$' + data.price.toFixed(2);
+  el.style.color = data.price>=prev ? 'var(--green)' : 'var(--red)';
+  setTimeout(()=>{ el.style.color='var(--text)'; }, 1500);
   el.dataset.price = data.price;
-
-  if (leg === 'jul') {
-    julHistory.push({ price: data.price, ts: new Date().toLocaleTimeString() });
-    if (julHistory.length > 60) julHistory.shift();
+  if (leg==='jul') {
+    julHistory.push({price:data.price, ts:new Date().toLocaleTimeString()});
+    if (julHistory.length>60) julHistory.shift();
     if (data.open) {
-      document.getElementById('jul-ohlc').style.display = 'flex';
-      document.getElementById('jul-open').textContent = `$${parseFloat(data.open).toFixed(2)}`;
-      document.getElementById('jul-high').textContent = `$${parseFloat(data.high||data.price).toFixed(2)}`;
-      document.getElementById('jul-low').textContent = `$${parseFloat(data.low||data.price).toFixed(2)}`;
-      const chg = data.change || (data.price - data.open);
-      const chgEl = document.getElementById('jul-change');
-      chgEl.textContent = `${chg>=0?'+':''}${parseFloat(chg).toFixed(2)}`;
-      chgEl.style.color = chg >= 0 ? 'var(--green)' : 'var(--red)';
+      document.getElementById('jul-ohlc').style.display='flex';
+      document.getElementById('jul-open').textContent='$'+parseFloat(data.open).toFixed(2);
+      document.getElementById('jul-high').textContent='$'+parseFloat(data.high||data.price).toFixed(2);
+      document.getElementById('jul-low').textContent='$'+parseFloat(data.low||data.price).toFixed(2);
+      const chg=data.change||(data.price-data.open);
+      const chgEl=document.getElementById('jul-change');
+      chgEl.textContent=(chg>=0?'+':'')+parseFloat(chg).toFixed(2);
+      chgEl.style.color=chg>=0?'var(--green)':'var(--red)';
     }
     updateSignal('jul', julHistory.map(h=>h.price));
     drawChart('chart-jul', julHistory);
   } else {
-    augHistory.push({ price: data.price, ts: new Date().toLocaleTimeString() });
-    if (augHistory.length > 60) augHistory.shift();
+    augHistory.push({price:data.price, ts:new Date().toLocaleTimeString()});
+    if (augHistory.length>60) augHistory.shift();
     updateSignal('aug', augHistory.map(h=>h.price));
     drawChart('chart-aug', augHistory);
   }
 }
 
 function simulatePrice(leg) {
-  const el = document.getElementById(`${leg}-price`);
-  const base = parseFloat(el?.dataset.price || '858.50');
-  const n = +(base + (Math.random() - 0.48) * 2.5).toFixed(2);
-  updatePrice(leg, { price: n });
-  document.getElementById('sim-warning').style.display = 'block';
+  const el = document.getElementById(leg+'-price');
+  const base = parseFloat(el?.dataset.price||'876.00');
+  updatePrice(leg, {price:+(base+(Math.random()-.48)*2.5).toFixed(2)});
+  document.getElementById('sim-warning').style.display='block';
 }
-
 function simulateAug() {
-  const julP = parseFloat(document.getElementById('jul-price').dataset.price || '858.50');
-  const base = parseFloat(document.getElementById('aug-price').dataset.price || String(julP - 12.5));
-  updatePrice('aug', { price: +(base + (Math.random() - 0.48) * 2.0).toFixed(2) });
+  const julP = parseFloat(document.getElementById('jul-price').dataset.price||'876.00');
+  const base = parseFloat(document.getElementById('aug-price').dataset.price||String(julP-12.5));
+  updatePrice('aug', {price:+(base+(Math.random()-.48)*2.0).toFixed(2)});
 }
 
-function applyBackendSignal(leg, signal) {
-  const sigEl = document.getElementById(`${leg}-signal`);
-  const momEl = document.getElementById(`${leg}-momentum`);
-  const detEl = document.getElementById(`${leg}-signal-detail`);
-  const color = signal.direction==='bullish'?'var(--green)':signal.direction==='bearish'?'var(--red)':'var(--muted)';
-  const icon = signal.direction==='bullish'?'▲':signal.direction==='bearish'?'▼':'➡️';
-  if (sigEl) { sigEl.textContent=`${icon} ${signal.label} (${signal.confidence}%)`; sigEl.style.background=`${color}22`; sigEl.style.border=`1px solid ${color}44`; sigEl.style.color=color; }
-  if (momEl) { const v=signal.volatility||0; momEl.textContent=`⚡ ${v<0.5?'Low Vol':v<1.5?'Moderate Vol':'High Vol'}`; }
-  if (detEl) detEl.textContent = signal.recommendation || signal.detail || '';
+function applySignal(leg, signal) {
+  const sigEl=document.getElementById(leg+'-signal');
+  const momEl=document.getElementById(leg+'-momentum');
+  const detEl=document.getElementById(leg+'-signal-detail');
+  const color=signal.direction==='bullish'?'var(--green)':signal.direction==='bearish'?'var(--red)':'var(--muted)';
+  const icon=signal.direction==='bullish'?'UP':signal.direction==='bearish'?'DOWN':'->';
+  if(sigEl){sigEl.textContent=icon+' '+signal.label+' ('+signal.confidence+'%)';sigEl.style.background=color+'22';sigEl.style.border='1px solid '+color+'44';sigEl.style.color=color;}
+  if(momEl){const v=signal.volatility||0;momEl.textContent='* '+(v<0.5?'Low Vol':v<1.5?'Moderate Vol':'High Vol');}
+  if(detEl) detEl.textContent=signal.recommendation||signal.detail||'';
 }
 
 function updateSignal(leg, prices) {
-  if (prices.length < 5) return;
-  const recent = prices.slice(-10);
-  const mid = Math.floor(recent.length/2);
-  const avgE = recent.slice(0,mid).reduce((a,b)=>a+b,0)/mid;
-  const avgL = recent.slice(mid).reduce((a,b)=>a+b,0)/(recent.length-mid);
-  const diff = avgL - avgE;
-  const vols = recent.map((v,i)=>i>0?Math.abs(v-recent[i-1]):0).slice(1);
-  const vol = vols.reduce((a,b)=>a+b,0)/vols.length;
-  let label, color, icon;
-  if (Math.abs(diff)<0.3){label='Neutral';color='var(--muted)';icon='➡️';}
-  else if(diff>0){label='Bullish';color='var(--green)';icon='▲';}
-  else{label='Bearish';color='var(--red)';icon='▼';}
-  const sigEl=document.getElementById(`${leg}-signal`);
-  const momEl=document.getElementById(`${leg}-momentum`);
-  if(sigEl){sigEl.textContent=`${icon} ${label}`;sigEl.style.background=`${color}22`;sigEl.style.border=`1px solid ${color}44`;sigEl.style.color=color;}
+  if (prices.length<5) return;
+  const recent=prices.slice(-10), mid=Math.floor(recent.length/2);
+  const avgE=recent.slice(0,mid).reduce((a,b)=>a+b,0)/mid;
+  const avgL=recent.slice(mid).reduce((a,b)=>a+b,0)/(recent.length-mid);
+  const diff=avgL-avgE;
+  const vols=recent.map((v,i)=>i>0?Math.abs(v-recent[i-1]):0).slice(1);
+  const vol=vols.reduce((a,b)=>a+b,0)/vols.length;
+  let label,color,icon;
+  if(Math.abs(diff)<0.3){label='Neutral';color='var(--muted)';icon='->';}
+  else if(diff>0){label='Bullish';color='var(--green)';icon='UP';}
+  else{label='Bearish';color='var(--red)';icon='DOWN';}
+  const sigEl=document.getElementById(leg+'-signal');
+  const momEl=document.getElementById(leg+'-momentum');
+  if(sigEl){sigEl.textContent=icon+' '+label;sigEl.style.background=color+'22';sigEl.style.border='1px solid '+color+'44';sigEl.style.color=color;}
   if(leg==='jul'){
-    if(momEl) momEl.textContent=`⚡ ${vol<0.1?'Weak':vol<0.5?'Moderate':'Strong'}`;
+    if(momEl) momEl.textContent='* '+(vol<0.1?'Weak':vol<0.5?'Moderate':'Strong');
     const det=document.getElementById('jul-signal-detail');
-    if(det) det.textContent=`${diff>=0?'Rising':'Falling'} $${Math.abs(diff).toFixed(2)} over session · Vol: $${vol.toFixed(2)}/tick`;
+    if(det) det.textContent=(diff>=0?'Rising':'Falling')+' $'+Math.abs(diff).toFixed(2)+' over session . Vol: $'+vol.toFixed(2)+'/tick';
   }
 }
 
 function updateSpread() {
-  const julP = parseFloat(document.getElementById('jul-price').dataset.price);
-  const augP = parseFloat(document.getElementById('aug-price').dataset.price);
-  if (!julP || !augP) return;
-  const spread = (julP - augP).toFixed(2);
-  const avg = 12.50;
-  const pct = Math.round(((parseFloat(spread)-avg)/avg)*100);
-  document.getElementById('spread-val').textContent = `$${spread}`;
-  const pctEl = document.getElementById('spread-pct');
-  pctEl.textContent = `${pct>=0?'+':''}${pct}%`;
-  pctEl.style.color = pct>0?'var(--green)':'var(--red)';
-  document.getElementById('spread-note').textContent = pct>15?'⚠️ Spread elevated — consider locking roll cost':pct<-10?'✅ Spread compressed — favourable to roll':'Spread near average';
+  const julP=parseFloat(document.getElementById('jul-price').dataset.price);
+  const augP=parseFloat(document.getElementById('aug-price').dataset.price);
+  if(!julP||!augP) return;
+  const spread=(julP-augP).toFixed(2), avg=12.50;
+  const pct=Math.round(((parseFloat(spread)-avg)/avg)*100);
+  document.getElementById('spread-val').textContent='$'+spread;
+  const pctEl=document.getElementById('spread-pct');
+  pctEl.textContent=(pct>=0?'+':'')+pct+'%';
+  pctEl.style.color=pct>0?'var(--green)':'var(--red)';
+  document.getElementById('spread-note').textContent=pct>15?'! Spread elevated - consider locking roll cost':pct<-10?'OK Spread compressed - favourable to roll':'Spread near average';
 }
 
-function setStatus(s, customText) {
-  liveStatus = s;
-  const dot = document.getElementById('status-dot');
-  const text = document.getElementById('status-text');
-  const src = document.getElementById('source-label');
-  const simWarn = document.getElementById('sim-warning');
-  if (s==='live') {
-    dot.style.background='var(--green)'; text.textContent=customText||'Live'; text.style.color='var(--green)';
-    if(src) src.style.color='var(--green)'; if(simWarn) simWarn.style.display='none';
-  } else if(s==='simulated') {
-    dot.style.background='var(--amber)'; text.textContent=customText||'Simulated'; text.style.color='var(--amber)';
-    if(src) src.style.color='var(--amber)'; if(simWarn) simWarn.style.display='block';
-  } else {
-    dot.style.background='var(--muted)'; text.textContent='Connecting...'; text.style.color='var(--muted)';
+function setStatus(s, txt) {
+  const dot=document.getElementById('status-dot'), text=document.getElementById('status-text'), src=document.getElementById('source-label');
+  if(s==='live'){dot.style.background='var(--green)';text.textContent=txt||'Live';text.style.color='var(--green)';if(src)src.style.color='var(--green)';document.getElementById('sim-warning').style.display='none';}
+  else if(s==='simulated'){dot.style.background='var(--amber)';text.textContent='Simulated';text.style.color='var(--amber)';if(src)src.style.color='var(--amber)';}
+  else{dot.style.background='var(--muted)';text.textContent='Connecting...';text.style.color='var(--muted)';}
+}
+
+// --- CHART + HOVER -----------------------------------------------------------
+function drawChart(canvasId, data) {
+  const canvas=document.getElementById(canvasId);
+  if(!canvas||data.length<2) return;
+  const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height, pad=4;
+  ctx.clearRect(0,0,w,h);
+  const prices=data.map(d=>d.price!==undefined?d.price:d);
+  const min=Math.min(...prices)-.5, max=Math.max(...prices)+.5;
+  const x=i=>pad+(i/(data.length-1))*(w-2*pad);
+  const y=v=>pad+((max-v)/(max-min))*(h-2*pad);
+  const isUp=prices[prices.length-1]>=prices[0];
+  const color=isUp?'#69C742':'#FF6B6B';
+  const grad=ctx.createLinearGradient(0,0,0,h);
+  grad.addColorStop(0,color+'55');grad.addColorStop(1,color+'00');
+  ctx.beginPath();ctx.moveTo(x(0),h);ctx.lineTo(x(0),y(prices[0]));
+  prices.forEach((v,i)=>ctx.lineTo(x(i),y(v)));
+  ctx.lineTo(x(prices.length-1),h);ctx.closePath();ctx.fillStyle=grad;ctx.fill();
+  ctx.beginPath();ctx.moveTo(x(0),y(prices[0]));
+  prices.forEach((v,i)=>ctx.lineTo(x(i),y(v)));
+  ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.lineJoin='round';ctx.stroke();
+  ctx.beginPath();ctx.arc(x(prices.length-1),y(prices[prices.length-1]),3,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+  canvas._chartData=data; canvas._chartMeta={min,max,pad,w,h};
+}
+
+function initChartTooltips() {
+  ['chart-jul','chart-aug','chart-ebob','chart-ebob-next'].forEach(id=>{
+    const canvas=document.getElementById(id);
+    if(!canvas||canvas._tooltipInit) return;
+    canvas._tooltipInit=true;
+    const tip=document.createElement('div');
+    tip.style.cssText='position:absolute;background:#1E2D3D;border:1px solid #2A3F55;color:#E8EDF2;padding:4px 10px;border-radius:6px;font-size:11px;pointer-events:none;display:none;font-family:JetBrains Mono,monospace;z-index:100;white-space:nowrap;';
+    canvas.parentElement.style.position='relative';
+    canvas.parentElement.appendChild(tip);
+    canvas.addEventListener('mousemove',e=>{
+      if(!canvas._chartData||canvas._chartData.length<2) return;
+      const rect=canvas.getBoundingClientRect(), mx=e.clientX-rect.left;
+      const data=canvas._chartData, {pad,w}=canvas._chartMeta;
+      const idx=Math.min(data.length-1,Math.max(0,Math.round((mx-pad)/(w-2*pad)*(data.length-1))));
+      const pt=data[idx], price=pt.price!==undefined?pt.price:pt, ts=pt.ts||'';
+      tip.style.display='block';
+      tip.style.left=Math.min(mx+10,w-120)+'px';
+      tip.style.top='4px';
+      tip.textContent='$'+parseFloat(price).toFixed(2)+(ts?' . '+ts:'');
+    });
+    canvas.addEventListener('mouseleave',()=>{tip.style.display='none';});
+  });
+}
+
+// --- EBOB / PMS ---------------------------------------------------------------
+let ebobHistory = [];
+let ebobNextHistory = [];
+
+function addEBOBPrice() {
+  const price = parseFloat(document.getElementById('ebob-price-input')?.value);
+  const type = document.getElementById('ebob-price-type')?.value || 'intraday';
+  if (!price) return;
+  const ts = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  ebobHistory.push({price, type, ts});
+  document.getElementById('ebob-price-input').value = '';
+  updateEBOBDisplay();
+}
+
+function addEBOBNextPrice() {
+  const price = parseFloat(document.getElementById('ebob-next-input')?.value);
+  if (!price) return;
+  const ts = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  ebobNextHistory.push({price, ts});
+  document.getElementById('ebob-next-input').value = '';
+  updateEBOBNextDisplay();
+}
+
+function updateEBOBDisplay() {
+  if (ebobHistory.length === 0) return;
+  const latest = ebobHistory[ebobHistory.length - 1];
+  const prev = ebobHistory.length > 1 ? ebobHistory[ebobHistory.length - 2] : null;
+  const priceEl = document.getElementById('ebob-prompt-display');
+  if (priceEl) {
+    priceEl.textContent = '$' + latest.price.toFixed(2);
+    priceEl.style.color = (!prev || latest.price >= prev.price) ? 'var(--green)' : 'var(--red)';
+    setTimeout(() => { if(priceEl) priceEl.style.color = 'var(--green)'; }, 1500);
+  }
+  const opens = ebobHistory.filter(h => h.type === 'open');
+  const openPrice = opens.length > 0 ? opens[0].price : ebobHistory[0].price;
+  const allPrices = ebobHistory.map(h => h.price);
+  const highPrice = Math.max.apply(null, allPrices);
+  const lowPrice = Math.min.apply(null, allPrices);
+  const metaEl = document.getElementById('ebob-prompt-meta');
+  if (metaEl && ebobHistory.length > 1) {
+    metaEl.style.display = 'flex';
+    document.getElementById('ebob-open-disp').textContent = '$' + openPrice.toFixed(2);
+    document.getElementById('ebob-high-disp').textContent = '$' + highPrice.toFixed(2);
+    document.getElementById('ebob-low-disp').textContent = '$' + lowPrice.toFixed(2);
+  }
+  const openRef = document.getElementById('ebob-open-ref');
+  if (openRef) openRef.textContent = '$' + openPrice.toFixed(2);
+  const rangeEl = document.getElementById('ebob-range-disp');
+  if (rangeEl) rangeEl.textContent = '$' + lowPrice.toFixed(2) + ' — $' + highPrice.toFixed(2);
+  updateSignal('ebob', allPrices);
+  drawChart('chart-ebob', ebobHistory.map(h => ({price: h.price, ts: h.type + ' ' + h.ts})));
+  updateEBOBSpread();
+  renderEBOBLog();
+  updateEBOBLandingSnippet();
+  const deal = deals.find(d => d.id === activeDealId);
+  if (deal && deal.benchmark === 'EBOB') {
+    currentLivePrice = latest.price;
+    autoUpdateProjection();
+    renderTriggerPanel();
   }
 }
 
-// ─── CHART WITH HOVER ────────────────────────────────────────────────────────
-function drawChart(canvasId, data) {
-  const canvas = document.getElementById(canvasId);
-  if (!canvas || data.length < 2) return;
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width, h = canvas.height, pad = 4;
-  ctx.clearRect(0, 0, w, h);
-  const prices = data.map(d=>d.price||d);
-  const min = Math.min(...prices)-0.5, max = Math.max(...prices)+0.5;
-  const x = i => pad + (i/(data.length-1))*(w-2*pad);
-  const y = v => pad + ((max-v)/(max-min))*(h-2*pad);
-  const isUp = prices[prices.length-1] >= prices[0];
-  const color = isUp?'#69C742':'#FF6B6B';
-  // Area
-  const grad = ctx.createLinearGradient(0,0,0,h);
-  grad.addColorStop(0,color+'55'); grad.addColorStop(1,color+'00');
-  ctx.beginPath(); ctx.moveTo(x(0),h); ctx.lineTo(x(0),y(prices[0]));
-  prices.forEach((v,i)=>ctx.lineTo(x(i),y(v)));
-  ctx.lineTo(x(prices.length-1),h); ctx.closePath(); ctx.fillStyle=grad; ctx.fill();
-  // Line
-  ctx.beginPath(); ctx.moveTo(x(0),y(prices[0]));
-  prices.forEach((v,i)=>ctx.lineTo(x(i),y(v)));
-  ctx.strokeStyle=color; ctx.lineWidth=1.5; ctx.lineJoin='round'; ctx.stroke();
-  // End dot
-  ctx.beginPath(); ctx.arc(x(prices.length-1),y(prices[prices.length-1]),3,0,Math.PI*2); ctx.fillStyle=color; ctx.fill();
-
-  // Store data for hover
-  canvas._chartData = data;
-  canvas._chartMeta = { min, max, pad, w, h };
+function updateEBOBNextDisplay() {
+  if (ebobNextHistory.length === 0) return;
+  const latest = ebobNextHistory[ebobNextHistory.length - 1];
+  const el = document.getElementById('ebob-next-display');
+  if (el) el.textContent = '$' + latest.price.toFixed(2);
+  drawChart('chart-ebob-next', ebobNextHistory.map(h => ({price: h.price, ts: h.ts})));
+  updateEBOBSpread();
+  updateSignal('ebob-next', ebobNextHistory.map(h => h.price));
 }
 
-// Hover tooltips on charts
-function initChartTooltips() {
-  ['chart-jul','chart-aug'].forEach(id => {
-    const canvas = document.getElementById(id);
-    if (!canvas || canvas._tooltipInitialized) return;
-    canvas._tooltipInitialized = true;
-    const tooltip = document.createElement('div');
-    tooltip.style.cssText = 'position:absolute;background:#1E2D3D;border:1px solid #2A3F55;color:#E8EDF2;padding:4px 10px;border-radius:6px;font-size:11px;pointer-events:none;display:none;font-family:JetBrains Mono,monospace;z-index:100;white-space:nowrap;';
-    canvas.parentElement.style.position = 'relative';
-    canvas.parentElement.appendChild(tooltip);
-    canvas.addEventListener('mousemove', e => {
-      if (!canvas._chartData || canvas._chartData.length < 2) return;
-      const rect = canvas.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const data = canvas._chartData;
-      const { pad, w } = canvas._chartMeta;
-      const idx = Math.min(data.length-1, Math.max(0, Math.round((mx - pad) / (w - 2*pad) * (data.length-1))));
-      const point = data[idx];
-      const price = point.price !== undefined ? point.price : point;
-      const ts = point.ts || '';
-      tooltip.style.display = 'block';
-      tooltip.style.left = Math.min(mx + 10, w - 120) + 'px';
-      tooltip.style.top = '4px';
-      tooltip.textContent = `$${parseFloat(price).toFixed(2)}${ts ? ' · ' + ts : ''}`;
-    });
-    canvas.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+function updateEBOBSpread() {
+  if (ebobHistory.length === 0 || ebobNextHistory.length === 0) return;
+  const prompt = ebobHistory[ebobHistory.length - 1].price;
+  const next = ebobNextHistory[ebobNextHistory.length - 1].price;
+  const el = document.getElementById('ebob-spread-disp');
+  if (el) el.textContent = '$' + (prompt - next).toFixed(2);
+}
+
+function renderEBOBLog() {
+  const logWrap = document.getElementById('ebob-log-wrap');
+  const log = document.getElementById('ebob-log');
+  if (!log || ebobHistory.length === 0) return;
+  if (logWrap) logWrap.style.display = 'block';
+  const tc = {open:'var(--blue)', intraday:'var(--green)', close:'var(--amber)'};
+  log.innerHTML = ebobHistory.map(h =>
+    '<span style="font-size:11px;padding:3px 8px;border-radius:6px;background:' + (tc[h.type]||'var(--muted)') + '22;border:1px solid ' + (tc[h.type]||'var(--muted)') + '44;color:' + (tc[h.type]||'var(--muted)') + ';">' +
+    h.type + ' $' + h.price.toFixed(2) + ' ' + h.ts + '</span>'
+  ).join('');
+}
+
+function clearEBOBHistory() {
+  if (!confirm('Clear today EBOB price history?')) return;
+  ebobHistory = []; ebobNextHistory = [];
+  const els = ['ebob-prompt-display','ebob-next-display','ebob-spread-disp','ebob-open-ref','ebob-range-disp'];
+  els.forEach(id => { const el=document.getElementById(id); if(el) el.textContent='—'; });
+  const log=document.getElementById('ebob-log'); if(log) log.innerHTML='';
+  const lw=document.getElementById('ebob-log-wrap'); if(lw) lw.style.display='none';
+  const meta=document.getElementById('ebob-prompt-meta'); if(meta) meta.style.display='none';
+}
+
+function updateEBOB() {}
+
+
+function calcLandingFromPrice(deal, price) {
+  // Calculate final landing cost given a benchmark price and a deal's costs
+  if (!deal || !price) return null;
+  const fx = deal.fxRate || 1396;
+  const cf = deal.convFactor || 1164;
+  const curr = deal.currency || 'NGN';
+  
+  let landingUSD = price;
+  let landingLocal = (price / cf) * fx;
+  
+  deal.premiums.forEach(p => {
+    landingUSD += costToUSD(p.value, p.currency||'USD', fx, cf);
+    landingLocal += costToLocal(p.value, p.currency||'USD', fx, cf);
   });
+  deal.opCosts.forEach(c => {
+    landingUSD += costToUSD(c.value, c.currency||'USD', fx, cf);
+    landingLocal += costToLocal(c.value, c.currency||'USD', fx, cf);
+  });
+  if (deal.finCost) {
+    landingUSD += costToUSD(deal.finCost, deal.finCurrency||'USD', fx, cf);
+    landingLocal += costToLocal(deal.finCost, deal.finCurrency||'USD', fx, cf);
+  }
+  return { usd: landingUSD, local: landingLocal, curr, fx, cf };
 }
 
-document.addEventListener('DOMContentLoaded', initChartTooltips);
-
-// ─── DEAL SETUP ──────────────────────────────────────────────────────────────
-function getCurrencyCode() {
-  return document.getElementById('deal-currency')?.value || 'NGN';
+function renderLandingSnippet(containerId, deal, price, priceLabel) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  if (!deal || !price) {
+    el.innerHTML = '<span style="color:var(--muted);">No price available yet</span>';
+    return;
+  }
+  const result = calcLandingFromPrice(deal, price);
+  if (!result) return;
+  
+  const premTotal = deal.premiums.reduce((s,p) => s + costToUSD(p.value, p.currency||'USD', result.fx, result.cf), 0);
+  const opTotal = deal.opCosts.reduce((s,c) => s + costToUSD(c.value, c.currency||'USD', result.fx, result.cf), 0);
+  const finUSD = costToUSD(deal.finCost||0, deal.finCurrency||'USD', result.fx, result.cf);
+  
+  el.innerHTML = 
+    '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:8px;">' +
+    '<div><div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;">Benchmark</div>' +
+    '<div style="font-size:20px;font-weight:700;font-family:JetBrains Mono,monospace;">$' + price.toFixed(2) + '</div>' +
+    '<div style="font-size:10px;color:var(--muted);">' + priceLabel + '</div></div>' +
+    '<div><div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;">Landing Cost</div>' +
+    '<div style="font-size:20px;font-weight:700;font-family:JetBrains Mono,monospace;color:var(--blue);">$' + result.usd.toFixed(2) + '/MT</div>' +
+    '<div style="font-size:11px;color:var(--muted);">+ prem $' + premTotal.toFixed(2) + ' + ops $' + opTotal.toFixed(2) + ' + fin $' + finUSD.toFixed(2) + '</div></div>' +
+    '<div><div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;">' + result.curr + '/litre</div>' +
+    '<div style="font-size:20px;font-weight:700;font-family:JetBrains Mono,monospace;color:var(--green);">' + result.curr + ' ' + result.local.toFixed(2) + '</div>' +
+    '<div style="font-size:10px;color:var(--muted);">Rate: ' + result.fx.toLocaleString() + ' · ' + result.cf.toLocaleString() + ' ltrs/MT</div></div>' +
+    '</div>' +
+    '<div style="font-size:11px;color:var(--muted);padding-top:8px;border-top:1px solid rgba(42,63,85,.4);">Deal: <strong style="color:var(--text);">' + deal.name + '</strong> · Updated: ' + new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) + '</div>';
 }
+
+function populateLandingDealSelectors() {
+  const iceSelect = document.getElementById('ice-ref-deal');
+  const ebobSelect = document.getElementById('ebob-ref-deal');
+  
+  if (iceSelect) {
+    const savedIce = iceSelect.value;
+    iceSelect.innerHTML = '<option value="">— Link a deal —</option>';
+    deals.forEach(d => {
+      const opt = document.createElement('option');
+      opt.value = d.id;
+      opt.textContent = d.name + ' (' + (d.product||'AGO') + ')';
+      // Auto-select if name contains "import landing" (case insensitive)
+      if (d.name.toLowerCase().includes('import') && d.name.toLowerCase().includes('landing')) opt.selected = true;
+      iceSelect.appendChild(opt);
+    });
+    if (savedIce) iceSelect.value = savedIce;
+  }
+  
+  if (ebobSelect) {
+    const savedEbob = ebobSelect.value;
+    ebobSelect.innerHTML = '<option value="">— Link a deal —</option>';
+    deals.forEach(d => {
+      const opt = document.createElement('option');
+      opt.value = d.id;
+      opt.textContent = d.name + ' (' + (d.product||'PMS') + ')';
+      if (d.name.toLowerCase().includes('import landing')) opt.selected = true;
+      ebobSelect.appendChild(opt);
+    });
+    if (savedEbob) ebobSelect.value = savedEbob;
+  }
+}
+
+function updateICELandingSnippet() {
+  const select = document.getElementById('ice-ref-deal');
+  if (!select || !select.value) return;
+  const deal = deals.find(d => d.id === parseInt(select.value));
+  const price = currentLivePrice;
+  renderLandingSnippet('ice-landing-content', deal, price, 'ICE Gasoil live');
+}
+
+function updateEBOBLandingSnippet() {
+  const select = document.getElementById('ebob-ref-deal');
+  if (!select) return;
+  const deal = deals.find(d => d.id === parseInt(select.value));
+  const price = ebobHistory.length > 0 ? ebobHistory[ebobHistory.length-1].price : null;
+  const label = ebobHistory.length > 0 ? ('EBOB ' + ebobHistory[ebobHistory.length-1].type + ' ' + ebobHistory[ebobHistory.length-1].ts) : 'EBOB';
+  
+  const snippet = document.getElementById('ebob-landing-snippet');
+  if (snippet) snippet.style.display = (select.value || ebobHistory.length > 0) ? 'block' : 'none';
+  
+  renderLandingSnippet('ebob-landing-content', deal, price, label);
+}
+
+function checkShowPMSSection() {
+  const hasPMS=deals.some(d=>d.product==='PMS');
+  const s=document.getElementById('pms-section');
+  if(s) s.style.display=hasPMS?'block':'none';
+}
+
+// --- DEAL SETUP --------------------------------------------------------------
+function getCurrencyCode() { return document.getElementById('deal-currency')?.value||'NGN'; }
 
 function costRowHTML(prefix, id, labelPlaceholder) {
-  const curr = getCurrencyCode();
-  return `
-    <div style="display:grid;grid-template-columns:1fr 120px 110px 36px;gap:8px;margin-bottom:8px;" id="${prefix}-${id}">
-      <input placeholder="${labelPlaceholder}" id="${prefix}-l-${id}"/>
-      <input type="number" placeholder="Amount" id="${prefix}-v-${id}"/>
-      <select id="${prefix}-c-${id}" style="background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px 10px;font-size:12px;">
-        <option value="USD">$/MT</option>
-        <option value="LOCAL">${curr}/ltr</option>
-      </select>
-      <button onclick="removeRow('${prefix}-${id}')" style="background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);">✕</button>
-    </div>`;
+  const rowId = prefix + '-' + id;
+  const div = document.createElement('div');
+  div.style.cssText = 'display:grid;grid-template-columns:1fr 120px 110px 36px;gap:8px;margin-bottom:8px;';
+  div.id = rowId;
+  const inp1 = document.createElement('input');
+  inp1.placeholder = labelPlaceholder; inp1.id = prefix+'-l-'+id;
+  const inp2 = document.createElement('input');
+  inp2.type='number'; inp2.placeholder='Amount'; inp2.id=prefix+'-v-'+id;
+  const sel = document.createElement('select');
+  sel.id=prefix+'-c-'+id; sel.style.cssText='background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px 10px;font-size:12px;';
+  sel.innerHTML='<option value="USD">$/MT</option><option value="LOCAL">local/ltr</option>';
+  const btn = document.createElement('button');
+  btn.textContent='x'; btn.style.cssText='background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);border-radius:6px;cursor:pointer;';
+  btn.onclick=function(){ removeRow(rowId); };
+  div.appendChild(inp1); div.appendChild(inp2); div.appendChild(sel); div.appendChild(btn);
+  return div;
 }
 
 function addPremium() {
-  const id = Date.now();
-  const div = document.createElement('div');
-  div.innerHTML = costRowHTML('pr', id, 'Premium label (e.g. Vitol Premium)');
-  document.getElementById('premiums-list').appendChild(div.firstElementChild);
+  const id=Date.now();
+  document.getElementById('premiums-list').appendChild(costRowHTML('pr',id,'Premium label'));
 }
-
 function addOpCost() {
-  const id = Date.now();
-  const div = document.createElement('div');
-  div.innerHTML = costRowHTML('op', id, 'Cost label (e.g. Freight, NMDPRA)');
-  document.getElementById('opcosts-list').appendChild(div.firstElementChild);
+  const id=Date.now();
+  document.getElementById('opcosts-list').appendChild(costRowHTML('op',id,'Cost label (e.g. Freight, NMDPRA)'));
 }
-
 function removeRow(id) { const el=document.getElementById(id); if(el) el.remove(); }
 
-function createDeal() {
-  const name = document.getElementById('deal-name').value.trim();
-  const vol = parseFloat(document.getElementById('deal-vol').value);
-  const fin = parseFloat(document.getElementById('deal-fin').value)||0;
-  const finCurrency = document.getElementById('deal-fin-currency')?.value || 'USD';
-  const currency = document.getElementById('deal-currency')?.value || 'NGN';
-  const fxRate = parseFloat(document.getElementById('deal-fxrate')?.value)||1396;
-  const convFactor = parseFloat(document.getElementById('deal-convfactor')?.value)||1164;
-  if (!name||!vol) { alert('Please enter a deal name and total volume.'); return; }
+let editingDealId = null;
 
+function submitDeal() {
+  if (editingDealId) { updateDeal(); } else { createDeal(); }
+}
+
+function createDeal() {
+  const name=document.getElementById('deal-name').value.trim();
+  const vol=parseFloat(document.getElementById('deal-vol').value);
+  const fin=parseFloat(document.getElementById('deal-fin').value)||0;
+  const finCurrency=document.getElementById('deal-fin-currency')?.value||'USD';
+  const currency=document.getElementById('deal-currency')?.value||'NGN';
+  const fxRate=parseFloat(document.getElementById('deal-fxrate')?.value)||1396;
+  const convFactor=parseFloat(document.getElementById('deal-convfactor')?.value)||1164;
+  const product=document.getElementById('deal-product')?.value||'AGO';
+  const benchmark=document.getElementById('deal-benchmark')?.value||'ICE';
+  if(!name||!vol){alert('Please enter a deal name and total volume.');return;}
   const premiums=[], opCosts=[];
   document.querySelectorAll('[id^="pr-l-"]').forEach(el=>{
-    const id=el.id.replace('pr-l-','');
-    const v=document.getElementById(`pr-v-${id}`);
-    const c=document.getElementById(`pr-c-${id}`);
-    if(el.value&&v&&v.value) premiums.push({label:el.value, value:parseFloat(v.value), currency: c?c.value:'USD'});
+    const id=el.id.replace('pr-l-',''); const v=document.getElementById('pr-v-'+id); const c=document.getElementById('pr-c-'+id);
+    if(el.value&&v&&v.value) premiums.push({label:el.value,value:parseFloat(v.value),currency:c?c.value:'USD'});
   });
   document.querySelectorAll('[id^="op-l-"]').forEach(el=>{
-    const id=el.id.replace('op-l-','');
-    const v=document.getElementById(`op-v-${id}`);
-    const c=document.getElementById(`op-c-${id}`);
-    if(el.value&&v&&v.value) opCosts.push({label:el.value, value:parseFloat(v.value), currency: c?c.value:'USD'});
+    const id=el.id.replace('op-l-',''); const v=document.getElementById('op-v-'+id); const c=document.getElementById('op-c-'+id);
+    if(el.value&&v&&v.value) opCosts.push({label:el.value,value:parseFloat(v.value),currency:c?c.value:'USD'});
   });
-
   const deal={
-    id:Date.now(), name, totalVol:vol,
-    premiums, opCosts,
-    finCost:fin, finCurrency,
-    currency, fxRate, convFactor,
-    triggers:[], rolls:[]
+    id:Date.now(), name, product, benchmark,
+    totalVol:vol, premiums, opCosts,
+    finCost:fin, finCurrency, currency, fxRate, convFactor,
+    sellPrice:null, triggers:[], rolls:[],
+    salesSchedule:[], fxSchedule:[], actualCosts:[]
   };
   deals.push(deal);
   activeDealId=deal.id;
-  saveDeals();
-  updateActiveBadge(); renderDealChips();
-  document.getElementById('deal-name').value=''; document.getElementById('deal-vol').value='';
-  document.getElementById('deal-fin').value=''; document.getElementById('premiums-list').innerHTML=''; document.getElementById('opcosts-list').innerHTML='';
-  alert(`Deal "${name}" created!`);
-}
-
-function selectDeal(id) { activeDealId=id; updateActiveBadge(); renderDealChips(); renderTriggerPanel(); renderProfitPanel(); }
-function deleteDeal(id) {
-  if(!confirm('Delete this deal?')) return;
-  deals=deals.filter(d=>d.id!==id);
-  if(activeDealId===id) activeDealId=deals.length>0?deals[0].id:null;
-  saveDeals(); updateActiveBadge(); renderDealChips();
-}
-function updateActiveBadge() {
-  const badge=document.getElementById('active-deal-badge');
-  const deal=deals.find(d=>d.id===activeDealId);
-  if(deal){badge.style.display='block';badge.textContent=deal.name;}else badge.style.display='none';
-}
-function renderDealChips() {
-  const wrap=document.getElementById('deal-chips-wrap'); const chips=document.getElementById('deal-chips');
-  if(deals.length===0){wrap.style.display='none';return;}
-  wrap.style.display='block';
-  chips.innerHTML=deals.map(d=>`
-    <div class="deal-chip ${d.id===activeDealId?'active':''}" onclick="selectDeal(${d.id})">
-      <span style="font-size:14px;font-weight:600;color:${d.id===activeDealId?'var(--blue)':'var(--text)'};">${d.name}</span>
-      <span class="xsmall text-muted">${d.totalVol.toLocaleString()} MT</span>
-      <span onclick="event.stopPropagation();editDeal(${d.id})" style="color:var(--blue);font-size:12px;opacity:.8;cursor:pointer;margin-left:4px;">✏️</span>
-      <span onclick="event.stopPropagation();deleteDeal(${d.id})" style="color:var(--red);font-size:12px;opacity:.6;cursor:pointer;">✕</span>
-    </div>`).join('');
+  saveDeals(); renderSidebar(); checkShowPMSSection(); resetDealForm();
+  alert('Deal "'+name+'" created!');
 }
 
 function editDeal(id) {
-  const deal = deals.find(d=>d.id===id);
-  if (!deal) return;
-
-  // Switch to deal tab
-  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
-  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
-  // Find the deal tab button and activate it
-  document.querySelectorAll('.tab').forEach(t=>{
-    if(t.getAttribute('onclick') && t.getAttribute('onclick').includes("'deal'")) t.classList.add('active');
+  const deal=deals.find(d=>d.id===id);
+  if(!deal) return;
+  editingDealId=id;
+  document.getElementById('deal-name').value=deal.name;
+  document.getElementById('deal-vol').value=deal.totalVol;
+  document.getElementById('deal-fin').value=deal.finCost||'';
+  document.getElementById('deal-fin-currency').value=deal.finCurrency||'USD';
+  document.getElementById('deal-currency').value=deal.currency||'NGN';
+  document.getElementById('deal-fxrate').value=deal.fxRate||1396;
+  document.getElementById('deal-convfactor').value=deal.convFactor||1164;
+  document.getElementById('deal-product').value=deal.product||'AGO';
+  document.getElementById('deal-benchmark').value=deal.benchmark||'ICE';
+  document.getElementById('premiums-list').innerHTML='';
+  deal.premiums.forEach(p=>{
+    const rid=Date.now()+Math.random();
+    document.getElementById('premiums-list').appendChild(costRowHTML('pr',rid,p.label));
+    document.getElementById('pr-l-'+rid).value=p.label;
+    document.getElementById('pr-v-'+rid).value=p.value;
+    document.getElementById('pr-c-'+rid).value=p.currency||'USD';
   });
-  document.getElementById('panel-deal').classList.add('active');
-
-  // Populate form
-  document.getElementById('deal-name').value = deal.name;
-  document.getElementById('deal-vol').value = deal.totalVol;
-  document.getElementById('deal-fin').value = deal.finCost || '';
-
-  document.getElementById('premiums-list').innerHTML = '';
-  deal.premiums.forEach(p => {
-    const rid = Date.now() + Math.random();
-    const div = document.createElement('div'); div.className='row-3'; div.id=`pr-${rid}`;
-    div.innerHTML=`<input placeholder="Premium label" id="pr-l-${rid}" value="${p.label}"/>
-      <input type="number" placeholder="$/MT" id="pr-v-${rid}" value="${p.value}"/>
-      <button onclick="removeRow('pr-${rid}')" style="background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);">✕</button>`;
-    document.getElementById('premiums-list').appendChild(div);
+  document.getElementById('opcosts-list').innerHTML='';
+  deal.opCosts.forEach(c=>{
+    const rid=Date.now()+Math.random();
+    document.getElementById('opcosts-list').appendChild(costRowHTML('op',rid,c.label));
+    document.getElementById('op-l-'+rid).value=c.label;
+    document.getElementById('op-v-'+rid).value=c.value;
+    document.getElementById('op-c-'+rid).value=c.currency||'USD';
   });
-
-  document.getElementById('opcosts-list').innerHTML = '';
-  deal.opCosts.forEach(c => {
-    const rid = Date.now() + Math.random();
-    const div = document.createElement('div'); div.className='row-3'; div.id=`op-${rid}`;
-    div.innerHTML=`<input placeholder="Cost label" id="op-l-${rid}" value="${c.label}"/>
-      <input type="number" placeholder="$/MT" id="op-v-${rid}" value="${c.value}"/>
-      <button onclick="removeRow('op-${rid}')" style="background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);">✕</button>`;
-    document.getElementById('opcosts-list').appendChild(div);
-  });
-
-  // Change button to Update
-  const btn = document.querySelector('.create-btn');
-  btn.textContent = `Update "${deal.name}"`;
-  btn.style.background = 'linear-gradient(135deg,#3A7A1E,#2a5a14)';
-  btn.onclick = () => updateDeal(id);
+  document.getElementById('deal-form-title').textContent='Edit: '+deal.name;
+  document.getElementById('deal-submit-btn').textContent='Update Deal';
+  document.getElementById('deal-submit-btn').style.background='linear-gradient(135deg,#3A7A1E,#2a5a14)';
+  document.getElementById('deal-cancel-btn').style.display='block';
+  // Switch to deal panel
+  document.querySelectorAll('.sidebar-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  const navDeal = document.getElementById('nav-deal');
+  if (navDeal) navDeal.classList.add('active');
+  const panelDeal = document.getElementById('panel-deal');
+  if (panelDeal) panelDeal.classList.add('active');
 }
 
-function updateDeal(id) {
-  const deal = deals.find(d=>d.id===id);
-  if (!deal) return;
-  const name = document.getElementById('deal-name').value.trim();
-  const vol = parseFloat(document.getElementById('deal-vol').value);
-  const fin = parseFloat(document.getElementById('deal-fin').value)||0;
-  if (!name||!vol) { alert('Please enter a deal name and total volume.'); return; }
-
+function updateDeal() {
+  const deal=deals.find(d=>d.id===editingDealId);
+  if(!deal) return;
+  deal.name=document.getElementById('deal-name').value.trim();
+  deal.totalVol=parseFloat(document.getElementById('deal-vol').value);
+  deal.finCost=parseFloat(document.getElementById('deal-fin').value)||0;
+  deal.finCurrency=document.getElementById('deal-fin-currency').value||'USD';
+  deal.currency=document.getElementById('deal-currency').value||'NGN';
+  deal.fxRate=parseFloat(document.getElementById('deal-fxrate').value)||1396;
+  deal.convFactor=parseFloat(document.getElementById('deal-convfactor').value)||1164;
+  deal.product=document.getElementById('deal-product').value||'AGO';
+  deal.benchmark=document.getElementById('deal-benchmark').value||'ICE';
   const premiums=[], opCosts=[];
   document.querySelectorAll('[id^="pr-l-"]').forEach(el=>{
-    const id2=el.id.replace('pr-l-',''); const v=document.getElementById(`pr-v-${id2}`);
-    if(el.value&&v&&v.value) premiums.push({label:el.value,value:parseFloat(v.value)});
+    const id=el.id.replace('pr-l-',''); const v=document.getElementById('pr-v-'+id); const c=document.getElementById('pr-c-'+id);
+    if(el.value&&v&&v.value) premiums.push({label:el.value,value:parseFloat(v.value),currency:c?c.value:'USD'});
   });
   document.querySelectorAll('[id^="op-l-"]').forEach(el=>{
-    const id2=el.id.replace('op-l-',''); const v=document.getElementById(`op-v-${id2}`);
-    if(el.value&&v&&v.value) opCosts.push({label:el.value,value:parseFloat(v.value)});
+    const id=el.id.replace('op-l-',''); const v=document.getElementById('op-v-'+id); const c=document.getElementById('op-c-'+id);
+    if(el.value&&v&&v.value) opCosts.push({label:el.value,value:parseFloat(v.value),currency:c?c.value:'USD'});
   });
-
-  deal.name=name; deal.totalVol=vol; deal.finCost=fin; deal.premiums=premiums; deal.opCosts=opCosts;
-  saveDeals(); updateActiveBadge(); renderDealChips();
-
-  // Reset form and button
-  document.getElementById('deal-name').value=''; document.getElementById('deal-vol').value='';
-  document.getElementById('deal-fin').value=''; document.getElementById('premiums-list').innerHTML=''; document.getElementById('opcosts-list').innerHTML='';
-  const btn = document.querySelector('.create-btn');
-  btn.textContent = 'Create Deal';
-  btn.style.background = 'linear-gradient(135deg,var(--blue),var(--blue-dim))';
-  btn.onclick = createDeal;
-  alert(`Deal "${name}" updated!`);
+  deal.premiums=premiums; deal.opCosts=opCosts;
+  saveDeals(); renderSidebar(); checkShowPMSSection(); resetDealForm();
+  alert('Deal updated!');
 }
 
-// ─── TRIGGER CALCULATOR ───────────────────────────────────────────────────────
+function cancelEdit() { editingDealId=null; resetDealForm(); }
 
-function calcWAV(deal, livePriceOverride) {
-  // CORRECT FORMULA:
-  // WAV = Σ((trigger price + roll cost if rolled) × volume) + ((live price + roll cost) × outstanding) ÷ total deal volume
-  const triggered = deal.triggers.reduce((s,t)=>s+t.vol,0);
-  const outstanding = deal.totalVol - triggered;
-  const livePrice = livePriceOverride || currentLivePrice;
-
-  // Get average roll cost for outstanding volume (if any rolls exist)
-  const totalRolled = deal.rolls.reduce((s,r)=>s+r.vol,0);
-  const avgRollCost = totalRolled > 0 ? deal.rolls.reduce((s,r)=>s+(r.cost*r.vol),0)/totalRolled : 0;
-
-  // Sum of (trigger price + roll cost) × volume for triggered lots
-  const triggeredCost = deal.triggers.reduce((s,t)=>{
-    const rollCost = t.rollCost || 0;
-    return s + ((t.price + rollCost) * t.vol);
-  }, 0);
-
-  // Outstanding volume contribution — use live price + roll cost if rolls exist
-  const outstandingCost = outstanding > 0 && livePrice
-    ? (livePrice + avgRollCost) * outstanding
-    : 0;
-
-  const totalCost = triggeredCost + outstandingCost;
-  const totalVol = triggered + (outstanding > 0 && livePrice ? outstanding : 0);
-  if (totalVol === 0) return null;
-  return totalCost / totalVol;
+function newDeal() {
+  editingDealId = null;
+  resetDealForm();
+  // Switch to deal panel
+  document.querySelectorAll('.sidebar-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  const navDeal = document.getElementById('nav-deal');
+  if (navDeal) navDeal.classList.add('active');
+  const panelDeal = document.getElementById('panel-deal');
+  if (panelDeal) panelDeal.classList.add('active');
 }
 
-function calcWeightedAvg(deal) {
-  // Simple WAV of triggered lots only (price + roll cost) × vol / total triggered
-  const triggered = deal.triggers.reduce((s,t)=>s+t.vol,0);
-  if (triggered === 0) return null;
-  return deal.triggers.reduce((s,t)=>s+((t.price+(t.rollCost||0))*t.vol),0) / triggered;
+function resetDealForm() {
+  editingDealId=null;
+  document.getElementById('deal-name').value='';
+  document.getElementById('deal-vol').value='';
+  document.getElementById('deal-fin').value='';
+  document.getElementById('premiums-list').innerHTML='';
+  document.getElementById('opcosts-list').innerHTML='';
+  document.getElementById('deal-form-title').textContent='Create New Deal';
+  document.getElementById('deal-submit-btn').textContent='Create Deal';
+  document.getElementById('deal-submit-btn').style.background='linear-gradient(135deg,var(--blue),var(--blue-dim))';
+  document.getElementById('deal-cancel-btn').style.display='none';
 }
 
+function deleteDeal(id) {
+  if(!confirm('Delete this deal?')) return;
+  deals=deals.filter(d=>d.id!==id);
+  if(activeDealId===id) {activeDealId=deals.length>0?deals[0].id:null;}
+  saveDeals(); renderSidebar(); renderTriggerPanel(); renderProfitPanel(); checkShowPMSSection();
+}
+
+// --- CALCULATION HELPERS -----------------------------------------------------
+function costToUSD(val, currency, fxRate, convFactor) {
+  if(currency==='LOCAL') return (val*convFactor)/fxRate;
+  return val;
+}
+function costToLocal(val, currency, fxRate, convFactor) {
+  if(currency==='LOCAL') return val;
+  return (val/convFactor)*fxRate;
+}
+
+function calcWAV(deal, livePrice) {
+  const triggered=deal.triggers.reduce((s,t)=>s+t.vol,0);
+  const outstanding=deal.totalVol-triggered;
+  const totalRolled=deal.rolls.reduce((s,r)=>s+r.vol,0);
+  const avgRollCost=totalRolled>0?deal.rolls.reduce((s,r)=>s+(r.cost*r.vol),0)/totalRolled:0;
+  const triggeredCost=deal.triggers.reduce((s,t)=>s+((t.price+(t.rollCost||0))*t.vol),0);
+  const outstandingCost=(outstanding>0&&livePrice)?(livePrice+avgRollCost)*outstanding:0;
+  const totalVol=triggered+(outstanding>0&&livePrice?outstanding:0);
+  if(totalVol===0) return null;
+  return (triggeredCost+outstandingCost)/totalVol;
+}
+
+function calcWAVTriggeredOnly(deal) {
+  const triggered=deal.triggers.reduce((s,t)=>s+t.vol,0);
+  if(triggered===0) return null;
+  return deal.triggers.reduce((s,t)=>s+((t.price+(t.rollCost||0))*t.vol),0)/triggered;
+}
+
+// --- TRIGGER CALCULATOR ------------------------------------------------------
 function renderTriggerPanel() {
-  const deal = deals.find(d=>d.id===activeDealId);
+  const deal=deals.find(d=>d.id===activeDealId);
   document.getElementById('trigger-empty').style.display=deal?'none':'block';
   document.getElementById('trigger-content').style.display=deal?'block':'none';
-  if (!deal) return;
+  if(!deal) return;
+
+  // Benchmark label and color
+  const bColors={ICE:'var(--blue)',EBOB:'var(--green)',PLATTS:'var(--amber)',FIXED:'var(--muted)'};
+  const bLabel={ICE:'ICE Futures',EBOB:'EBOB (Artis)',PLATTS:'Platts Assessment',FIXED:'Fixed Price'};
+  const bColor=bColors[deal.benchmark||'ICE']||'var(--blue)';
+  
+  document.getElementById('tc-deal-name').innerHTML=deal.name+
+    ' <span style="font-size:11px;padding:2px 8px;border-radius:10px;background:rgba(37,68,153,.2);color:var(--blue);margin-left:6px;">'+( deal.product||'AGO')+'</span>'+
+    ' <span style="font-size:11px;padding:2px 8px;border-radius:10px;background:'+bColor+'22;color:'+bColor+';margin-left:4px;">'+(bLabel[deal.benchmark||'ICE']||'ICE')+'</span>';
+
+  // Benchmark reference
+  let refText='';
+  if(deal.benchmark==='EBOB') refText=' Benchmark: EBOB - enter prices from your Artis screen';
+  else if(deal.benchmark==='PLATTS') refText=' Benchmark: Platts - enter Platts assessment prices';
+  else if(deal.benchmark==='FIXED') refText=' Fixed price deal - enter the agreed price in Profitability tab';
+  else refText=' Benchmark: ICE Gasoil' + (currentLivePrice?' . Live: $'+currentLivePrice.toFixed(2):'');
+  document.getElementById('benchmark-ref').textContent=refText;
 
   const triggered=deal.triggers.reduce((s,t)=>s+t.vol,0);
   const rolled=deal.rolls.reduce((s,r)=>s+r.vol,0);
   const outstanding=deal.totalVol-triggered;
   const pct=Math.min(100,(triggered/deal.totalVol)*100);
-
-  document.getElementById('tc-deal-name').textContent=deal.name;
   document.getElementById('tc-pct').textContent=pct.toFixed(1)+'%';
   document.getElementById('tc-progress').style.width=pct+'%';
 
-  document.getElementById('tc-stats').innerHTML=`
-    <div class="stat-card"><div class="stat-label">Total Volume</div><div class="stat-value mono">${deal.totalVol.toLocaleString()} MT</div></div>
-    <div class="stat-card"><div class="stat-label">Triggered</div><div class="stat-value mono" style="color:var(--green);">${triggered.toLocaleString()} MT</div></div>
-    <div class="stat-card"><div class="stat-label">Outstanding</div><div class="stat-value mono" style="color:${outstanding>0?'var(--amber)':'var(--muted)'};">${outstanding.toLocaleString()} MT</div></div>
-    <div class="stat-card"><div class="stat-label">Rolled</div><div class="stat-value mono" style="color:var(--blue);">${rolled>0?rolled.toLocaleString()+' MT':'—'}</div></div>`;
+  document.getElementById('tc-stats').innerHTML=
+    '<div class="stat-card"><div class="stat-label">Total Volume</div><div class="stat-value mono">'+deal.totalVol.toLocaleString()+' MT</div></div>'+
+    '<div class="stat-card"><div class="stat-label">Triggered</div><div class="stat-value mono" style="color:var(--green);">'+triggered.toLocaleString()+' MT</div></div>'+
+    '<div class="stat-card"><div class="stat-label">Outstanding</div><div class="stat-value mono" style="color:'+(outstanding>0?'var(--amber)':'var(--muted)')+';">'+outstanding.toLocaleString()+' MT</div></div>'+
+    '<div class="stat-card"><div class="stat-label">Rolled</div><div class="stat-value mono" style="color:var(--blue);">'+(rolled>0?rolled.toLocaleString()+' MT':'-')+'</div></div>';
 
-  const livePrice = currentLivePrice;
-  // Full WAV including outstanding at live price
-  const fullWAV = calcWAV(deal, livePrice);
-  // WAV of triggered lots only
-  const triggeredWAV = calcWeightedAvg(deal);
-  const premiums = deal.premiums.reduce((s,p)=>s+p.value,0);
+  const wav=calcWAV(deal,currentLivePrice);
+  const wavT=calcWAVTriggeredOnly(deal);
+  const premiums=deal.premiums.reduce((s,p)=>s+costToUSD(p.value,p.currency||'USD',deal.fxRate||1396,deal.convFactor||1164),0);
+  const rAvg=deal.rolls.length>0?deal.rolls.reduce((s,r)=>s+(r.cost*r.vol),0)/rolled:null;
 
-  document.getElementById('avg-stats').innerHTML=`
-    <div class="stat-card">
-      <div class="stat-label">WAV — Triggered Only</div>
-      <div class="stat-value mono">${triggeredWAV?'$'+triggeredWAV.toFixed(2):'—'}</div>
-      <div class="xsmall text-muted" style="margin-top:4px;">(price + roll cost) × vol ÷ triggered</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">WAV — Full Position</div>
-      <div class="stat-value mono" style="color:var(--blue);">${fullWAV?'$'+fullWAV.toFixed(2):'—'}</div>
-      <div class="xsmall text-muted" style="margin-top:4px;">Includes outstanding at live price${livePrice?' ($'+livePrice.toFixed(2)+')':''}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">WAV + Premium</div>
-      <div class="stat-value mono" style="color:var(--green);">${fullWAV?'$'+(fullWAV+premiums).toFixed(2):'—'}</div>
-      <div class="xsmall text-muted" style="margin-top:4px;">Premium: $${premiums.toFixed(2)}/MT</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Outstanding at Live Price</div>
-      <div class="stat-value mono" style="color:${livePrice?'var(--amber)':'var(--muted)'};">
-        ${livePrice&&outstanding>0?'$'+livePrice.toFixed(2):'—'}
-      </div>
-      <div class="xsmall text-muted" style="margin-top:4px;">${outstanding.toLocaleString()} MT remaining</div>
-    </div>`;
+  document.getElementById('avg-stats').innerHTML=
+    '<div class="stat-card"><div class="stat-label">WAV (Triggered Only)</div><div class="stat-value mono">'+(wavT?'$'+wavT.toFixed(2):'-')+'</div></div>'+
+    '<div class="stat-card"><div class="stat-label">WAV (Full Position)</div><div class="stat-value mono" style="color:var(--blue);">'+(wav?'$'+wav.toFixed(2):'-')+'</div><div class="xsmall text-muted" style="margin-top:4px;">incl. outstanding at live price</div></div>'+
+    '<div class="stat-card"><div class="stat-label">WAV + Premium</div><div class="stat-value mono" style="color:var(--green);">'+(wav?'$'+(wav+premiums).toFixed(2):'-')+'</div><div class="xsmall text-muted" style="margin-top:4px;">Premium: $'+premiums.toFixed(2)+'/MT</div></div>'+
+    '<div class="stat-card"><div class="stat-label">Avg Roll Cost</div><div class="stat-value mono" style="color:var(--blue);">'+(rAvg?'$'+rAvg.toFixed(2)+'/MT':'-')+'</div></div>';
 
-  document.getElementById('proj-label').textContent=`Simulate: if I lock remaining ${outstanding.toLocaleString()} MT at... ($/MT)`;
+  document.getElementById('proj-label').textContent='Simulate locking remaining '+outstanding.toLocaleString()+' MT at... ($/MT)';
 
-  // Trigger log — all-in = trigger price + roll cost only (NO premium)
-  const tLog=document.getElementById('trigger-log'); const tWrap=document.getElementById('trigger-log-wrap');
-  if(deal.triggers.length>0){
+  // Trigger log
+  const tWrap=document.getElementById('trigger-log-wrap');
+  if(deal.triggers.length>0) {
     tWrap.style.display='block';
-    tLog.innerHTML=deal.triggers.map((t,i)=>{
-      const rollCost=t.rollCost||0;
-      const allIn=t.price+rollCost;  // trigger price + roll cost only, NO premium
-      return `<tr>
-        <td class="text-muted">${i+1}</td>
-        <td class="mono">${t.vol.toLocaleString()}</td>
-        <td class="mono text-green">$${t.price.toFixed(2)}</td>
-        <td class="mono text-muted">${rollCost>0?'$'+rollCost.toFixed(2):'—'}</td>
-        <td class="mono" style="color:var(--blue);">$${allIn.toFixed(2)}</td>
-        <td class="mono text-muted">$${(t.vol*allIn).toLocaleString(undefined,{maximumFractionDigits:0})}</td>
-        <td><button class="remove-btn" onclick="removeTrigger(${t.id})">✕</button></td>
-      </tr>`;
+    document.getElementById('trigger-log').innerHTML=deal.triggers.map((t,i)=>{
+      const rc=t.rollCost||0, allIn=t.price+rc;
+      return '<tr><td class="text-muted">'+( i+1)+'</td><td class="mono">'+t.vol.toLocaleString()+'</td><td class="mono text-green">$'+t.price.toFixed(2)+'</td><td class="mono text-muted">'+(rc>0?'$'+rc.toFixed(2):'-')+'</td><td class="mono" style="color:var(--blue);">$'+allIn.toFixed(2)+'</td><td class="mono text-muted">$'+(t.vol*allIn).toLocaleString(undefined,{maximumFractionDigits:0})+'</td><td><button class="remove-btn" onclick="removeTrigger('+t.id+')">x</button></td></tr>';
     }).join('');
   } else tWrap.style.display='none';
 
-  const rLog=document.getElementById('roll-log'); const rWrap=document.getElementById('roll-log-wrap');
-  if(deal.rolls.length>0){
+  // Roll log
+  const rWrap=document.getElementById('roll-log-wrap');
+  if(deal.rolls.length>0) {
     rWrap.style.display='block';
-    rLog.innerHTML=deal.rolls.map((r,i)=>`
-      <tr><td class="text-muted">${i+1}</td>
-      <td class="mono">${r.vol.toLocaleString()}</td>
-      <td class="mono text-blue">$${r.cost.toFixed(2)}</td>
-      <td class="mono text-muted">$${(r.vol*r.cost).toLocaleString(undefined,{maximumFractionDigits:0})}</td>
-      <td class="text-muted small">${r.note||'—'}</td>
-      <td><button class="remove-btn" onclick="removeRoll(${r.id})">✕</button></td></tr>`).join('');
+    document.getElementById('roll-log').innerHTML=deal.rolls.map((r,i)=>
+      '<tr><td class="text-muted">'+( i+1)+'</td><td class="mono">'+r.vol.toLocaleString()+'</td><td class="mono text-blue">$'+r.cost.toFixed(2)+'</td><td class="mono text-muted">$'+(r.vol*r.cost).toLocaleString(undefined,{maximumFractionDigits:0})+'</td><td class="text-muted small">'+(r.note||'-')+'</td><td><button class="remove-btn" onclick="removeRoll('+r.id+')">x</button></td></tr>'
+    ).join('');
   } else rWrap.style.display='none';
+}
+
+function autoUpdateProjection() {
+  if(!currentLivePrice) return;
+  const input=document.getElementById('proj-price');
+  if(input&&!input.dataset.manual) { input.value=currentLivePrice.toFixed(2); updateProjection(); }
 }
 
 function addTrigger() {
   const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
   const vol=parseFloat(document.getElementById('t-vol').value);
   const price=parseFloat(document.getElementById('t-price').value);
-  if(!vol||!price){alert('Please enter volume and price.');return;}
-
-  // Check if this volume was from a rolled lot and apply roll cost
+  if(!vol||!price){alert('Enter volume and price.');return;}
   const totalRolled=deal.rolls.reduce((s,r)=>s+r.vol,0);
-  const alreadyTriggeredFromRoll=deal.triggers.filter(t=>t.rollCost>0).reduce((s,t)=>s+t.vol,0);
-  const remainingRolled=Math.max(0,totalRolled-alreadyTriggeredFromRoll);
+  const alreadyFromRoll=deal.triggers.filter(t=>t.rollCost>0).reduce((s,t)=>s+t.vol,0);
+  const remainingRolled=Math.max(0,totalRolled-alreadyFromRoll);
   const volFromRoll=Math.min(vol,remainingRolled);
-  const avgRollCost=deal.rolls.length>0?deal.rolls.reduce((s,r)=>s+(r.cost*r.vol),0)/totalRolled:0;
+  const avgRollCost=totalRolled>0?deal.rolls.reduce((s,r)=>s+(r.cost*r.vol),0)/totalRolled:0;
   const rollCostToApply=volFromRoll>0?avgRollCost:0;
-
   deal.triggers.push({id:Date.now(),vol,price,rollCost:rollCostToApply});
   document.getElementById('t-vol').value=''; document.getElementById('t-price').value='';
+  document.getElementById('proj-price').removeAttribute('data-manual');
   saveDeals(); renderTriggerPanel(); renderProfitPanel();
 }
 
@@ -1089,7 +1463,7 @@ function addRoll() {
   const vol=parseFloat(document.getElementById('r-vol').value);
   const cost=parseFloat(document.getElementById('r-cost').value);
   const note=document.getElementById('r-note').value;
-  if(!vol||!cost){alert('Please enter volume and roll cost.');return;}
+  if(!vol||!cost){alert('Enter volume and roll cost.');return;}
   deal.rolls.push({id:Date.now(),vol,cost,note});
   document.getElementById('r-vol').value=''; document.getElementById('r-cost').value=''; document.getElementById('r-note').value='';
   saveDeals(); renderTriggerPanel(); renderProfitPanel();
@@ -1100,7 +1474,6 @@ function removeTrigger(id) {
   deal.triggers=deal.triggers.filter(t=>t.id!==id);
   saveDeals(); renderTriggerPanel(); renderProfitPanel();
 }
-
 function removeRoll(id) {
   const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
   deal.rolls=deal.rolls.filter(r=>r.id!==id);
@@ -1110,37 +1483,61 @@ function removeRoll(id) {
 function updateProjection() {
   const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
   const projPrice=parseFloat(document.getElementById('proj-price').value);
-  const projInput=document.getElementById('proj-price');
-  if(projInput) projInput.dataset.manualOverride=projPrice?'1':'';
+  document.getElementById('proj-price').dataset.manual=projPrice?'1':'';
   if(!projPrice){document.getElementById('proj-result').style.display='none';return;}
-  // Use calcWAV with the simulated price as override
-  const wav = calcWAV(deal, projPrice);
-  const premiums = deal.premiums.reduce((s,p)=>s+p.value,0);
+  const wav=calcWAV(deal,projPrice);
+  const premiums=deal.premiums.reduce((s,p)=>s+costToUSD(p.value,p.currency||'USD',deal.fxRate||1396,deal.convFactor||1164),0);
   const res=document.getElementById('proj-result');
   res.style.display='block';
-  res.innerHTML=`WAV → <strong>$${wav?wav.toFixed(2):'—'}</strong>/MT &nbsp;·&nbsp; WAV + Premium → <strong style="color:var(--green)">$${wav?(wav+premiums).toFixed(2):'—'}</strong>/MT`;
+  res.innerHTML='WAV -> <strong>$'+(wav?wav.toFixed(2):'-')+'</strong>/MT &nbsp;.&nbsp; +Premium -> <strong style="color:var(--green)">$'+(wav?(wav+premiums).toFixed(2):'-')+'</strong>/MT';
 }
 
-// ─── PROFITABILITY ────────────────────────────────────────────────────────────
+// --- PROFITABILITY ------------------------------------------------------------
+function saveShoreTank(val) {
+  const deal = deals.find(d => d.id === activeDealId);
+  if (!deal) return;
+  deal.shoreTankQty = parseFloat(val) || null;
+  saveDeals();
+  updateMargin();
+}
+
+function saveSellPrice(val) {
+  const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
+  deal.sellPrice=parseFloat(val)||null; saveDeals();
+}
+
 function addExtraCost() {
-  const id=Date.now();
-  const div=document.createElement('div'); div.className='row-3 mt8'; div.id=`ec-${id}`;
-  div.innerHTML=`<input placeholder="Additional cost label" id="ec-l-${id}" oninput="updateMargin()"/>
-    <input type="number" placeholder="$/MT" id="ec-v-${id}" oninput="updateMargin()"/>
-    <button onclick="removeRow('ec-${id}');updateMargin();" style="background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);">✕</button>`;
+  const id = Date.now();
+  const div = document.createElement('div');
+  div.className='row-3 mt8'; div.id='ec-'+id;
+  const inp1=document.createElement('input'); inp1.placeholder='Cost label'; inp1.id='ec-l-'+id; inp1.oninput=updateMargin;
+  const inp2=document.createElement('input'); inp2.type='number'; inp2.placeholder='$/MT'; inp2.id='ec-v-'+id; inp2.oninput=updateMargin;
+  const btn=document.createElement('button'); btn.textContent='x';
+  btn.style.cssText='background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);border-radius:6px;cursor:pointer;';
+  btn.onclick=function(){ removeRow('ec-'+id); updateMargin(); };
+  div.appendChild(inp1); div.appendChild(inp2); div.appendChild(btn);
   document.getElementById('extra-costs-list').appendChild(div);
 }
 
-function costToUSD(value, currency, fxRate, convFactor) {
-  // Convert any cost to $/MT
-  if (currency === 'LOCAL') return (value * convFactor) / fxRate;  // NGN/ltr → $/MT
-  return value;  // already $/MT
+function addActualCost() {
+  const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
+  if(!deal.actualCosts) deal.actualCosts=[];
+  const id=Date.now();
+  deal.actualCosts.push({id,label:'',value:0,currency:'USD'});
+  saveDeals(); renderProfitPanel();
 }
 
-function costToLocal(value, currency, fxRate, convFactor) {
-  // Convert any cost to local currency/litre
-  if (currency === 'LOCAL') return value;  // already NGN/ltr
-  return (value / convFactor) * fxRate;  // $/MT → NGN/ltr
+function updateActualCost(id, field, val) {
+  const deal=deals.find(d=>d.id===activeDealId); if(!deal||!deal.actualCosts) return;
+  const cost=deal.actualCosts.find(c=>c.id===id); if(!cost) return;
+  cost[field]=field==='value'?parseFloat(val)||0:val;
+  saveDeals(); updateMargin();
+}
+
+function removeActualCost(id) {
+  const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
+  deal.actualCosts=deal.actualCosts.filter(c=>c.id!==id);
+  saveDeals(); renderProfitPanel();
 }
 
 function renderProfitPanel() {
@@ -1148,129 +1545,249 @@ function renderProfitPanel() {
   document.getElementById('profit-empty').style.display=deal?'none':'block';
   document.getElementById('profit-content').style.display=deal?'block':'none';
   if(!deal) return;
+
+  const fx=deal.fxRate||1396, cf=deal.convFactor||1164, curr=deal.currency||'NGN';
+  const bLabel={ICE:'ICE Futures',EBOB:'EBOB',PLATTS:'Platts',FIXED:'Fixed Price'};
+  
   document.getElementById('p-deal-name').textContent=deal.name;
+  document.getElementById('p-deal-badges').innerHTML=
+    '<span style="font-size:11px;padding:2px 8px;border-radius:10px;background:rgba(37,68,153,.2);color:var(--blue);margin-right:6px;">'+(deal.product||'AGO')+'</span>'+
+    '<span style="font-size:11px;padding:2px 8px;border-radius:10px;background:rgba(42,63,85,.8);color:var(--muted);">'+(bLabel[deal.benchmark||'ICE']||'ICE')+'</span>';
 
-  const fxRate = deal.fxRate || 1396;
-  const convFactor = deal.convFactor || 1164;
-  const currency = deal.currency || 'NGN';
+  // Load sell price
+  const sellInput=document.getElementById('sell-price');
+  if(sellInput) sellInput.value=deal.sellPrice||'';
+  document.getElementById('sell-price-label').textContent='Your sell price ('+curr+'/litre)';
 
-  const fullWAV = calcWAV(deal, currentLivePrice);
-  const triggered=deal.triggers.reduce((s,t)=>s+t.vol,0);
-
-  // Update sell price label
-  const sellLabel = document.getElementById('sell-price-label');
-  if (sellLabel) sellLabel.textContent = `Your sell price (${currency}/litre)`;
-
-  // Build cost stack with per-cost currency conversion shown
-  let stack=`<div class="cost-row">
-    <div>
-      <div style="font-size:13px;font-weight:600;">WAV (incl. roll cost per lot)</div>
-      <div class="xsmall text-muted" style="margin-top:2px;">Triggered + outstanding at live price</div>
-    </div>
-    <div class="mono semi" style="font-size:14px;">${fullWAV?'$'+fullWAV.toFixed(2):'No triggers yet'}</div>
-  </div>`;
-
+  // PROJECTED cost stack
+  const wav=calcWAV(deal,currentLivePrice);
+  let projStack='<div class="cost-row"><div><div style="font-size:13px;font-weight:600;">WAV (incl. roll cost)</div><div class="xsmall text-muted">Triggered + outstanding at live price</div></div><div class="mono semi" style="font-size:14px;">'+(wav?'$'+wav.toFixed(2):'No triggers yet')+'</div></div>';
   deal.premiums.forEach(p=>{
-    const usd = costToUSD(p.value, p.currency||'USD', fxRate, convFactor);
-    const tag = p.currency==='LOCAL'?`<span class="xsmall" style="color:var(--amber);margin-left:4px;">${p.value.toFixed(2)} ${currency}/ltr</span>`:'';
-    stack+=`<div class="cost-row"><div class="small">${p.label||'Premium'}${tag}</div><div class="mono small text-muted">+$${usd.toFixed(2)}</div></div>`;
+    const usd=costToUSD(p.value,p.currency||'USD',fx,cf);
+    const tag=p.currency==='LOCAL'?'<span class="xsmall" style="color:var(--amber);margin-left:4px;">'+p.value.toFixed(2)+' '+curr+'/ltr</span>':'';
+    projStack+='<div class="cost-row"><div class="small">'+p.label+tag+'</div><div class="mono small text-muted">+$'+usd.toFixed(2)+'</div></div>';
   });
-
   deal.opCosts.forEach(c=>{
-    const usd = costToUSD(c.value, c.currency||'USD', fxRate, convFactor);
-    const tag = c.currency==='LOCAL'?`<span class="xsmall" style="color:var(--amber);margin-left:4px;">${c.value.toFixed(2)} ${currency}/ltr</span>`:'';
-    stack+=`<div class="cost-row"><div class="small">${c.label||'Op Cost'}${tag}</div><div class="mono small text-muted">+$${usd.toFixed(2)}</div></div>`;
+    const usd=costToUSD(c.value,c.currency||'USD',fx,cf);
+    const tag=c.currency==='LOCAL'?'<span class="xsmall" style="color:var(--amber);margin-left:4px;">'+c.value.toFixed(2)+' '+curr+'/ltr</span>':'';
+    projStack+='<div class="cost-row"><div class="small">'+c.label+tag+'</div><div class="mono small text-muted">+$'+usd.toFixed(2)+'</div></div>';
   });
-
   if(deal.finCost>0){
-    const usd = costToUSD(deal.finCost, deal.finCurrency||'USD', fxRate, convFactor);
-    const tag = deal.finCurrency==='LOCAL'?`<span class="xsmall" style="color:var(--amber);margin-left:4px;">${deal.finCost.toFixed(2)} ${currency}/ltr</span>`:'';
-    stack+=`<div class="cost-row"><div class="small">Finance Cost (LC)${tag}</div><div class="mono small text-muted">+$${usd.toFixed(2)}</div></div>`;
+    const usd=costToUSD(deal.finCost,deal.finCurrency||'USD',fx,cf);
+    const tag=deal.finCurrency==='LOCAL'?'<span class="xsmall" style="color:var(--amber);margin-left:4px;">'+deal.finCost.toFixed(2)+' '+curr+'/ltr</span>':'';
+    projStack+='<div class="cost-row"><div class="small">Finance Cost (LC)'+tag+'</div><div class="mono small text-muted">+$'+usd.toFixed(2)+'</div></div>';
   }
+  document.getElementById('proj-cost-stack').innerHTML=projStack;
 
-  document.getElementById('cost-stack').innerHTML=stack;
+  // ACTUAL cost stack
+  if(!deal.actualCosts) deal.actualCosts=[];
+  let actualStack='';
+  if(deal.actualCosts.length===0) {
+    actualStack='<div class="xsmall text-muted mb12">No actual costs entered yet.</div>';
+  } else {
+    const actualContainer = document.createElement('div');
+    deal.actualCosts.forEach(c => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:grid;grid-template-columns:1fr 100px 90px 36px;gap:6px;margin-bottom:6px;align-items:center;';
+      const inp1 = document.createElement('input');
+      inp1.value = c.label; inp1.placeholder = 'Cost label';
+      inp1.style.cssText = 'font-size:12px;padding:5px 8px;background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;';
+      inp1.oninput = function() { updateActualCost(c.id, 'label', this.value); };
+      const inp2 = document.createElement('input');
+      inp2.type = 'number'; inp2.value = c.value;
+      inp2.style.cssText = 'font-size:12px;padding:5px 8px;background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;';
+      inp2.oninput = function() { updateActualCost(c.id, 'value', this.value); };
+      const sel = document.createElement('select');
+      sel.style.cssText = 'font-size:11px;padding:5px 6px;background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;';
+      sel.innerHTML = '<option value="USD"' + (c.currency==='USD'?' selected':'') + '>$/MT</option><option value="LOCAL"' + (c.currency==='LOCAL'?' selected':'') + '>local/ltr</option>';
+      sel.onchange = function() { updateActualCost(c.id, 'currency', this.value); };
+      const btn = document.createElement('button');
+      btn.textContent = 'x'; btn.style.cssText = 'background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);border-radius:6px;cursor:pointer;padding:5px 8px;';
+      btn.onclick = function() { removeActualCost(c.id); };
+      row.appendChild(inp1); row.appendChild(inp2); row.appendChild(sel); row.appendChild(btn);
+      actualContainer.appendChild(row);
+    });
+    actualStack = actualContainer.innerHTML;
+  }
+  document.getElementById('actual-costs-list').innerHTML=actualStack;
+
+  // Sales rows
+  renderSalesRows(deal, curr);
+  // FX rows
+  renderFXRows(deal, curr, fx);
+
   updateMargin();
+}
+
+function renderSalesRows(deal, curr) {
+  const sales=deal.salesSchedule||[];
+  const rows=document.getElementById('sales-rows');
+  if(!rows) return;
+  rows.innerHTML=sales.map((s,i)=>
+    '<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr 36px;gap:8px;margin-bottom:6px;align-items:center;">'+
+    '<div class="small">'+( s.customer||'-')+'</div>'+
+    '<div class="mono small">'+s.vol.toLocaleString()+'</div>'+
+    '<div class="mono small text-green">'+s.revenue.toLocaleString(undefined,{maximumFractionDigits:0})+'</div>'+
+    '<div class="xsmall text-muted">'+( s.date||'-')+'</div>'+
+    '<button onclick="removeSale('+i+')" class="remove-btn">x</button>'+
+    '</div>'
+  ).join('');
+}
+
+function renderFXRows(deal, curr, fx) {
+  const items=deal.fxSchedule||[];
+  const rows=document.getElementById('fx-rows');
+  if(!rows) return;
+  rows.innerHTML=items.map((f,i)=>
+    '<div style="display:grid;grid-template-columns:1fr 1fr 1fr 80px 36px;gap:8px;margin-bottom:6px;align-items:center;">'+
+    '<div class="mono small">$'+f.usd.toLocaleString()+'</div>'+
+    '<div class="mono small text-blue">'+f.rate.toFixed(2)+'</div>'+
+    '<div class="mono small text-muted">'+( f.usd*f.rate).toLocaleString(undefined,{maximumFractionDigits:0})+'</div>'+
+    '<div class="xsmall text-muted">'+( f.date||'-')+'</div>'+
+    '<button onclick="removeFX('+i+')" class="remove-btn">x</button>'+
+    '</div>'
+  ).join('');
+  
+  // WAV FX display
+  if(items.length>0) {
+    const totalUSD=items.reduce((s,f)=>s+f.usd,0);
+    const totalLocal=items.reduce((s,f)=>s+(f.usd*f.rate),0);
+    const wavFX=totalUSD>0?totalLocal/totalUSD:null;
+    const el=document.getElementById('fx-wav-display');
+    if(el) {
+      el.style.display='block';
+      el.innerHTML='WAV FX Rate: <strong style="color:var(--blue);">'+( wavFX?wavFX.toFixed(4):'-')+' '+curr+'/USD</strong> ('+curr+' '+totalLocal.toLocaleString(undefined,{maximumFractionDigits:0})+'   $'+totalUSD.toLocaleString()+')';
+    }
+  }
 }
 
 function updateMargin() {
   const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
+  const fx=deal.fxRate||1396, cf=deal.convFactor||1164, curr=deal.currency||'NGN';
   const triggered=deal.triggers.reduce((s,t)=>s+t.vol,0);
-  const fxRate = deal.fxRate || 1396;
-  const convFactor = deal.convFactor || 1164;
-  const currency = deal.currency || 'NGN';
+  const wav=calcWAV(deal,currentLivePrice);
 
-  const fullWAV = calcWAV(deal, currentLivePrice);
-
-  // WAV in both currencies
-  const wavUSD = fullWAV || 0;
-  const wavLocal = fullWAV ? (fullWAV / convFactor) * fxRate : 0;
-
-  // Build landing cost in BOTH currencies simultaneously — each cost converted independently
-  let landingUSD = wavUSD;
-  let landingLocal = wavLocal;
-
-  deal.premiums.forEach(p => {
-    landingUSD += costToUSD(p.value, p.currency||'USD', fxRate, convFactor);
-    landingLocal += costToLocal(p.value, p.currency||'USD', fxRate, convFactor);
-  });
-  deal.opCosts.forEach(c => {
-    landingUSD += costToUSD(c.value, c.currency||'USD', fxRate, convFactor);
-    landingLocal += costToLocal(c.value, c.currency||'USD', fxRate, convFactor);
-  });
-  if (deal.finCost) {
-    landingUSD += costToUSD(deal.finCost, deal.finCurrency||'USD', fxRate, convFactor);
-    landingLocal += costToLocal(deal.finCost, deal.finCurrency||'USD', fxRate, convFactor);
-  }
+  // PROJECTED landing
+  let projUSD=wav||0, projLocal=(wav||0)/cf*fx;
+  deal.premiums.forEach(p=>{projUSD+=costToUSD(p.value,p.currency||'USD',fx,cf);projLocal+=costToLocal(p.value,p.currency||'USD',fx,cf);});
+  deal.opCosts.forEach(c=>{projUSD+=costToUSD(c.value,c.currency||'USD',fx,cf);projLocal+=costToLocal(c.value,c.currency||'USD',fx,cf);});
+  if(deal.finCost){projUSD+=costToUSD(deal.finCost,deal.finCurrency||'USD',fx,cf);projLocal+=costToLocal(deal.finCost,deal.finCurrency||'USD',fx,cf);}
   let extraTotal=0;
   document.querySelectorAll('[id^="ec-v-"]').forEach(el=>{extraTotal+=parseFloat(el.value||0);});
-  landingUSD += extraTotal;
-  landingLocal += (extraTotal / convFactor) * fxRate;
+  projUSD+=extraTotal; projLocal+=(extraTotal/cf)*fx;
 
-  const hasLanding = fullWAV !== null;
+  const hasProj=wav!==null;
+  document.getElementById('p-landing-proj').textContent=hasProj?'$'+projUSD.toFixed(2)+'/MT':'-';
+  document.getElementById('proj-ngn-summary').innerHTML=hasProj?
+    curr+' '+projLocal.toFixed(2)+'/ltr &nbsp;.&nbsp; Rate: '+fx.toLocaleString()+' &nbsp;.&nbsp; '+cf.toLocaleString()+' litres/MT':'';
 
-  document.getElementById('p-landing').textContent = hasLanding ? `$${landingUSD.toFixed(2)}/MT` : '—';
+  // ACTUAL landing
+  const actualCosts=deal.actualCosts||[];
+  let actUSD=wav||0, actLocal=(wav||0)/cf*fx;
+  actualCosts.forEach(c=>{actUSD+=costToUSD(c.value,c.currency||'USD',fx,cf);actLocal+=costToLocal(c.value,c.currency||'USD',fx,cf);});
+  const hasActual=wav!==null&&actualCosts.length>0;
+  document.getElementById('p-landing-actual').textContent=hasActual?'$'+actUSD.toFixed(2)+'/MT':'-';
+  document.getElementById('actual-ngn-summary').innerHTML=hasActual?curr+' '+actLocal.toFixed(2)+'/ltr':'';
 
-  const sellLocal = parseFloat(document.getElementById('sell-price').value) || null;
-  const sellUSD = sellLocal ? (sellLocal / fxRate) * convFactor : null;
+  // Sell price
+  const sellLocal=parseFloat(document.getElementById('sell-price').value)||null;
+  const sellUSD=sellLocal?(sellLocal/fx)*cf:null;
+  document.getElementById('sell-price-label').textContent='Your sell price ('+curr+'/litre)';
+  const cvEl=document.getElementById('sell-price-converted');
+  if(cvEl) cvEl.textContent=sellUSD?'= $'+sellUSD.toFixed(2)+'/MT':'';
 
-  const convEl = document.getElementById('sell-price-converted');
-  if (convEl) convEl.textContent = sellUSD ? `= $${sellUSD.toFixed(2)}/MT` : '';
+  // Sales summary
+  const sales=deal.salesSchedule||[];
+  const totalSoldLitres=sales.reduce((s,r)=>s+r.vol,0);
+  const totalRevenue=sales.reduce((s,r)=>s+r.revenue,0);
+  const avgSP=totalSoldLitres>0?totalRevenue/totalSoldLitres:null;
+  // balance calculated in sales summary section
+  const margin=avgSP&&hasProj?avgSP-actLocal:null;
 
-  const marginLocal = (hasLanding && sellLocal) ? sellLocal - landingLocal : null;
-  const marginUSD = (hasLanding && sellUSD) ? sellUSD - landingUSD : null;
+  // Shore tank / received quantity
+  const shoreTankQty = deal.shoreTankQty || null;
+  const receivedLitres = shoreTankQty || (deal.totalVol * cf);
+  const balance = receivedLitres - totalSoldLitres;
 
-  const panel = document.getElementById('naira-conversion-panel');
-  if (panel) {
-    panel.innerHTML = hasLanding ? `
-      <div class="xsmall text-muted" style="text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;">${currency} Summary · Rate: ${fxRate.toLocaleString()} · ${convFactor.toLocaleString()} litres/MT</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
-        <div><div class="xsmall text-muted">Landing Cost</div><div class="mono semi" style="color:var(--blue);">${currency} ${landingLocal.toFixed(2)}/ltr</div></div>
-        <div><div class="xsmall text-muted">Sell Price</div><div class="mono semi">${sellLocal?currency+' '+sellLocal.toFixed(2)+'/ltr':'—'}</div></div>
-        <div><div class="xsmall text-muted">Margin</div><div class="mono semi" style="color:${marginLocal>0?'var(--green)':'var(--red)'};">${marginLocal!==null?(marginLocal>=0?'+':'')+currency+' '+marginLocal.toFixed(2)+'/ltr':'—'}</div></div>
-      </div>` : '';
-  }
+  document.getElementById('sales-summary-grid').innerHTML=
+    '<div class="stat-card"><div class="stat-label">Received (litres)</div>' +
+    '<div class="stat-value mono" style="color:var(--blue);">' + receivedLitres.toLocaleString() + '</div>' +
+    (shoreTankQty ? '<div class="xsmall text-muted">Shore tank actual</div>' : '<div class="xsmall text-muted">Converted from ' + deal.totalVol + ' MT</div>') +
+    '<input type="number" id="shore-tank-input" placeholder="Override shore tank qty" value="' + (shoreTankQty||'') + '" style="font-size:11px;padding:4px 8px;margin-top:6px;width:100%;" oninput="saveShoreTank(this.value)"/>' +
+    '</div>' +
+    '<div class="stat-card"><div class="stat-label">Total Sold</div><div class="stat-value mono">'+totalSoldLitres.toLocaleString()+' ltrs</div></div>'+
+    '<div class="stat-card"><div class="stat-label">Balance</div><div class="stat-value mono" style="color:'+(balance>0?'var(--amber)':'var(--green)')+';">'+balance.toLocaleString()+' ltrs</div><div class="xsmall text-muted">'+(balance>0?'In tank':'Oversold')+'</div></div>'+
+    '<div class="stat-card"><div class="stat-label">Avg Sell Price</div><div class="stat-value mono" style="color:var(--green);">'+(avgSP?curr+' '+avgSP.toFixed(2)+'/ltr':'-')+'</div>' +
+    '<div class="xsmall text-muted">Revenue: '+curr+' '+totalRevenue.toLocaleString(undefined,{maximumFractionDigits:0})+'</div></div>';
 
+  // Margin box
+  const marginLocal=sellLocal&&hasProj?sellLocal-projLocal:null;
+  const marginUSD=sellUSD&&hasProj?sellUSD-projUSD:null;
   const box=document.getElementById('margin-box');
-  const color = marginLocal===null?'var(--muted)':marginLocal>0?'var(--green)':'var(--red)';
-  const hint = marginLocal===null?null:marginLocal>0?`✅ Position profitable`:`❌ Loss-making`;
-
+  const color=marginLocal===null?'var(--muted)':marginLocal>0?'var(--green)':'var(--red)';
+  const hint=marginLocal===null?null:marginLocal>0?'OK Position profitable':'X Loss-making';
   if(marginLocal===null){
-    box.style.background='var(--mid)'; box.style.border='1px solid var(--border)';
-    box.innerHTML=`<div style="text-align:center;color:var(--muted);"><div style="font-size:28px;margin-bottom:8px;">💡</div><div style="font-size:14px;">${!hasLanding?'Add triggers to calculate':'Enter selling price above'}</div></div>`;
+    box.style.background='var(--mid)';box.style.border='1px solid var(--border)';
+    box.innerHTML='<div style="text-align:center;color:var(--muted);"><div style="font-size:28px;margin-bottom:8px;"></div><div style="font-size:14px;">'+((!wav)?'Add triggers to calculate':'Enter selling price above')+'</div></div>';
     return;
   }
-  box.style.background=`${color}11`; box.style.border=`1px solid ${color}44`;
-  box.innerHTML=`
-    <div class="xsmall text-muted" style="text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px;">Supply Margin</div>
-    <div class="flex gap16" style="align-items:baseline;flex-wrap:wrap;margin-bottom:8px;">
-      <div class="mono bold" style="font-size:40px;color:${color};letter-spacing:-2px;">${marginLocal>=0?'+':''}${currency} ${marginLocal.toFixed(2)}<span style="font-size:16px;color:var(--muted);"> /ltr</span></div>
-      ${marginUSD!==null?`<div class="mono semi" style="font-size:20px;color:${color};">${marginUSD>=0?'+':''}$${marginUSD.toFixed(2)}/MT</div>`:''}
-    </div>
-    <div class="small text-muted">On ${triggered.toLocaleString()} MT triggered: <span style="color:${color};font-weight:600;">${currency} ${(marginLocal*convFactor*triggered/1000000).toFixed(3)}M total</span></div>
-    <div style="margin-top:12px;padding:10px 14px;background:${color}11;border-radius:8px;border:1px solid ${color}22;font-size:12px;font-weight:600;color:${color};">${hint}</div>`;
+  box.style.background=color+'11'; box.style.border='1px solid '+color+'44';
+  box.innerHTML='<div class="xsmall text-muted" style="text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px;">Supply Margin</div>'+
+    '<div class="flex gap16" style="align-items:baseline;flex-wrap:wrap;margin-bottom:8px;">'+
+    '<div class="mono bold" style="font-size:40px;color:'+color+';letter-spacing:-2px;">'+(marginLocal>=0?'+':'')+curr+' '+marginLocal.toFixed(2)+'<span style="font-size:16px;color:var(--muted);"> /ltr</span></div>'+
+    (marginUSD!==null?'<div class="mono semi" style="font-size:20px;color:'+color+';">'+(marginUSD>=0?'+':'')+'$'+marginUSD.toFixed(2)+'/MT</div>':'')+
+    '</div>'+
+    '<div class="small text-muted">On '+triggered.toLocaleString()+' MT triggered: <span style="color:'+color+';font-weight:600;">'+curr+' '+((Math.abs(marginLocal)*cf*triggered)/1000000).toFixed(3)+'M total</span></div>'+
+    '<div style="margin-top:12px;padding:10px 14px;background:'+color+'11;border-radius:8px;border:1px solid '+color+'22;font-size:12px;font-weight:600;color:'+color+';">'+hint+'</div>';
 }
 
-// ─── INIT ─────────────────────────────────────────────────────────────────────
+function addSale() {
+  const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
+  const customer=document.getElementById('sale-customer')?.value||'';
+  const vol=parseFloat(document.getElementById('sale-vol')?.value);
+  const revenue=parseFloat(document.getElementById('sale-revenue')?.value);
+  const date=document.getElementById('sale-date')?.value||'';
+  if(!vol||!revenue){alert('Enter volume and revenue.');return;}
+  if(!deal.salesSchedule) deal.salesSchedule=[];
+  deal.salesSchedule.push({customer,vol,revenue,date});
+  document.getElementById('sale-customer').value='';
+  document.getElementById('sale-vol').value='';
+  document.getElementById('sale-revenue').value='';
+  saveDeals(); renderProfitPanel();
+}
+
+function removeSale(idx) {
+  const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
+  deal.salesSchedule.splice(idx,1);
+  saveDeals(); renderProfitPanel();
+}
+
+function calcFXPreview() {
+  const usd=parseFloat(document.getElementById('fx-usd')?.value)||0;
+  const rate=parseFloat(document.getElementById('fx-rate-input')?.value)||0;
+  const el=document.getElementById('fx-preview');
+  if(el) el.textContent=usd&&rate?(usd*rate).toLocaleString(undefined,{maximumFractionDigits:0}):'-';
+}
+
+function addFX() {
+  const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
+  const usd=parseFloat(document.getElementById('fx-usd')?.value);
+  const rate=parseFloat(document.getElementById('fx-rate-input')?.value);
+  const date=document.getElementById('fx-date')?.value||'';
+  if(!usd||!rate){alert('Enter USD amount and rate.');return;}
+  if(!deal.fxSchedule) deal.fxSchedule=[];
+  deal.fxSchedule.push({usd,rate,date});
+  document.getElementById('fx-usd').value='';
+  saveDeals(); renderProfitPanel();
+}
+
+function removeFX(idx) {
+  const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
+  deal.fxSchedule.splice(idx,1);
+  saveDeals(); renderProfitPanel();
+}
+
+// --- INIT ---------------------------------------------------------------------
 document.getElementById('pw-input').focus();
 </script>
 </body>
