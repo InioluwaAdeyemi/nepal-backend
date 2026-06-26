@@ -118,7 +118,7 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
 <style>
 /* SIDEBAR LAYOUT */
 .app-layout{display:flex;flex:1;overflow:hidden;height:calc(100vh - 56px);}
-.sidebar{width:240px;min-width:240px;background:var(--mid);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;}
+.sidebar{width:240px;min-width:240px;background:var(--mid);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;transition:transform .25s ease;}
 .sidebar-section{padding:16px 12px 8px;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-weight:600;}
 .sidebar-tab{display:flex;align-items:center;gap:10px;padding:10px 16px;cursor:pointer;font-size:13px;color:var(--muted);border-left:3px solid transparent;transition:all .15s;}
 .sidebar-tab:hover{background:rgba(255,255,255,.04);color:var(--text);}
@@ -134,6 +134,27 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
 .pva-label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;font-weight:600;margin-bottom:12px;padding:4px 10px;border-radius:4px;display:inline-block;}
 .pva-projected{background:rgba(37,68,153,.15);color:var(--blue);}
 .pva-actual{background:rgba(105,199,66,.15);color:var(--green);}
+/* MOBILE HAMBURGER */
+.hamburger{display:none;background:none;border:none;color:var(--text);font-size:20px;cursor:pointer;padding:4px 8px;margin-right:8px;}
+/* MOBILE OVERLAY */
+.sidebar-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99;}
+/* MOBILE RESPONSIVE */
+@media (max-width: 768px) {
+  .hamburger{display:block;}
+  .app-layout{position:relative;}
+  .sidebar{position:fixed;top:56px;left:0;bottom:0;z-index:100;transform:translateX(-100%);width:280px;}
+  .sidebar.open{transform:translateX(0);}
+  .sidebar-overlay.open{display:block;}
+  .main-content{padding:16px 14px;width:100%;}
+  .grid-2,.grid-3,.grid-4,.pva-grid{grid-template-columns:1fr!important;}
+  .price-big{font-size:32px!important;}
+  .stat-value{font-size:20px!important;}
+  .topbar{padding:0 12px;}
+  .topbar-title{font-size:13px;}
+  .topbar-sub{font-size:9px;}
+  canvas.chart-wrap{width:120px!important;}
+  .price-card .flex{flex-direction:column;}
+}
 </style>
 </head>
 <body>
@@ -156,6 +177,7 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
   <!-- TOPBAR -->
   <div class="topbar">
     <div class="topbar-brand">
+      <button class="hamburger" onclick="toggleSidebar()" id="hamburger-btn">&#9776;</button>
       <div class="topbar-icon">⚡</div>
       <div>
         <div class="topbar-title">Nepal Trading Intelligence</div>
@@ -167,8 +189,10 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
 
   <!-- SIDEBAR + MAIN -->
   <div class="app-layout">
+    <!-- Mobile overlay -->
+    <div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleSidebar()"></div>
     <!-- SIDEBAR -->
-    <div class="sidebar">
+    <div class="sidebar" id="main-sidebar">
       <div class="sidebar-section">Navigation</div>
       <div class="sidebar-tab active" id="nav-market" onclick="switchPanel('market',this)">📡 Market Monitor</div>
       <div class="sidebar-tab" id="nav-deal" onclick="switchPanel('deal',this)">📋 Deal Setup</div>
@@ -286,7 +310,7 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
               <!-- EBOB Prompt -->
               <div class="price-card prompt" style="border-color:rgba(105,199,66,.4);">
                 <div class="flex flex-center gap8">
-                  <span class="price-label">EBOB Prompt</span>
+                  <span class="price-label" id="ebob-prompt-label">Prompt EBOB</span>
                   <span class="price-badge" style="background:rgba(105,199,66,.2);color:var(--green);">PROMPT</span>
                 </div>
                 <div class="flex flex-between flex-center" style="flex-wrap:wrap;gap:12px;">
@@ -322,12 +346,17 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
               <!-- EBOB Next Month -->
               <div class="price-card next">
                 <div class="flex flex-center gap8">
-                  <span class="price-label">EBOB Next Month</span>
+                  <span class="price-label" id="ebob-next-label">Next EBOB</span>
                   <span class="price-badge" style="background:var(--border);color:var(--muted);">NEXT MONTH</span>
                 </div>
                 <div class="flex flex-between flex-center" style="flex-wrap:wrap;gap:12px;">
                   <div>
                     <div class="price-big mono" id="ebob-next-display">—</div>
+                    <div class="price-meta" id="ebob-next-meta" style="display:none;">
+                      <span>Open: <span class="mono" id="ebob-next-open">—</span></span>
+                      <span>High: <span class="mono text-green" id="ebob-next-high">—</span></span>
+                      <span>Low: <span class="mono text-red" id="ebob-next-low">—</span></span>
+                    </div>
                     <div style="display:flex;gap:8px;margin-top:12px;">
                       <span class="signal" id="ebob-next-signal" style="background:rgba(122,155,191,.1);border:1px solid rgba(122,155,191,.2);color:var(--muted);">-- —</span>
                     </div>
@@ -335,9 +364,14 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
                   <canvas id="chart-ebob-next" width="280" height="60" class="chart-wrap"></canvas>
                 </div>
                 <div style="margin-top:16px;padding:12px;background:rgba(42,63,85,.4);border-radius:8px;">
-                  <div class="xsmall text-muted mb8">Next month price</div>
-                  <div style="display:grid;grid-template-columns:1fr 80px;gap:8px;">
+                  <div class="xsmall text-muted mb8">Add next month price point</div>
+                  <div style="display:grid;grid-template-columns:1fr 120px 80px;gap:8px;align-items:center;">
                     <input type="number" id="ebob-next-input" placeholder="e.g. 672.00" style="font-size:16px;font-weight:600;text-align:center;"/>
+                    <select id="ebob-next-type" style="background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 8px;font-size:12px;">
+                      <option value="open">Open</option>
+                      <option value="intraday" selected>Intraday</option>
+                      <option value="close">Close</option>
+                    </select>
                     <button onclick="addEBOBNextPrice()" style="background:var(--blue);color:#fff;border:none;border-radius:6px;padding:8px;cursor:pointer;font-weight:600;">Add</button>
                   </div>
                 </div>
@@ -358,6 +392,13 @@ button{cursor:pointer;font-family:'Inter',sans-serif;border:none;border-radius:6
               </div>
             </div>
             <div class="xsmall text-muted mt8">EBOB = Argus Eurobob Oxy (Artis/subscribed). Enter prices manually throughout the day to build intraday trend.</div>
+            <!-- Dated history -->
+            <div style="margin-top:16px;">
+              <div style="font-size:12px;font-weight:600;margin-bottom:8px;color:var(--text);">Price History (by date)</div>
+              <div id="ebob-dated-history" style="max-height:200px;overflow-y:auto;">
+                <div class="xsmall text-muted">No history yet</div>
+              </div>
+            </div>
           </div>
 
           <!-- EBOB Landing Cost Snippet -->
@@ -667,6 +708,8 @@ function tryLogin() {
     app.style.flexDirection = 'column';
     initDashboard();
     loadDeals();
+    loadEBOBHistory();
+    loadICEHistory();
     setTimeout(initChartTooltips, 800);
     setTimeout(() => { populateLandingDealSelectors(); updateICELandingSnippet(); }, 1500);
   } else {
@@ -674,6 +717,22 @@ function tryLogin() {
     document.getElementById('pw-input').value = '';
   }
 }
+function toggleSidebar() {
+  const sidebar = document.getElementById('main-sidebar');
+  const overlay = document.getElementById('sidebar-overlay');
+  if (sidebar) sidebar.classList.toggle('open');
+  if (overlay) overlay.classList.toggle('open');
+}
+
+function closeSidebarOnMobile() {
+  if (window.innerWidth <= 768) {
+    const sidebar = document.getElementById('main-sidebar');
+    const overlay = document.getElementById('sidebar-overlay');
+    if (sidebar) sidebar.classList.remove('open');
+    if (overlay) overlay.classList.remove('open');
+  }
+}
+
 function signOut() {
   document.getElementById('app').style.display = 'none';
   document.getElementById('login').style.display = 'flex';
@@ -694,6 +753,7 @@ function switchPanel(name, btn) {
   if (name==='deal') {
     document.getElementById('panel-deal').classList.add('active');
   }
+  closeSidebarOnMobile();
 }
 
 function selectDeal(id) {
@@ -701,6 +761,7 @@ function selectDeal(id) {
   renderSidebar();
   renderTriggerPanel();
   renderProfitPanel();
+  closeSidebarOnMobile();
 }
 
 function renderSidebar() {
@@ -747,6 +808,17 @@ function renderSidebar() {
 const MONTH_CODES = ['F','G','H','J','K','M','N','Q','U','V','X','Z'];
 const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
+function getEBOBContracts() {
+  // EBOB uses same month logic as ICE
+  const c = getContracts();
+  return {
+    prompt: c.prompt + ' EBOB',
+    next: c.next + ' EBOB',
+    promptMonth: c.prompt,
+    nextMonth: c.next
+  };
+}
+
 function getContracts() {
   const now = new Date(), m = now.getMonth(), d = now.getDate();
   let promptIdx = d >= 7 ? (m+1)%12 : m;
@@ -773,6 +845,13 @@ function initDashboard() {
     document.getElementById('market-content').style.display='none';
     return;
   }
+  // Set EBOB contract month labels
+  const ec = getEBOBContracts();
+  const ebobPromptLabel = document.getElementById('ebob-prompt-label');
+  if (ebobPromptLabel) ebobPromptLabel.textContent = ec.prompt;
+  const ebobNextLabel = document.getElementById('ebob-next-label');
+  if (ebobNextLabel) ebobNextLabel.textContent = ec.next;
+
   fetchPrices();
   fetchTimer = setInterval(fetchPrices, 60000);
   countdownTimer = setInterval(()=>{
@@ -958,18 +1037,25 @@ function addEBOBPrice() {
   const price = parseFloat(document.getElementById('ebob-price-input')?.value);
   const type = document.getElementById('ebob-price-type')?.value || 'intraday';
   if (!price) return;
-  const ts = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-  ebobHistory.push({price, type, ts});
+  const now = new Date();
+  const ts = now.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  const dateStr = now.toLocaleDateString('en-GB', {day:'2-digit',month:'short'});
+  ebobHistory.push({price, type, ts, date: dateStr});
   document.getElementById('ebob-price-input').value = '';
+  saveEBOBHistory();
   updateEBOBDisplay();
 }
 
 function addEBOBNextPrice() {
   const price = parseFloat(document.getElementById('ebob-next-input')?.value);
+  const type = document.getElementById('ebob-next-type')?.value || 'intraday';
   if (!price) return;
-  const ts = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-  ebobNextHistory.push({price, ts});
+  const now = new Date();
+  const ts = now.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  const dateStr = now.toLocaleDateString('en-GB', {day:'2-digit',month:'short'});
+  ebobNextHistory.push({price, type, ts, date: dateStr});
   document.getElementById('ebob-next-input').value = '';
+  saveEBOBHistory();
   updateEBOBNextDisplay();
 }
 
@@ -1003,6 +1089,7 @@ function updateEBOBDisplay() {
   drawChart('chart-ebob', ebobHistory.map(h => ({price: h.price, ts: h.type + ' ' + h.ts})));
   updateEBOBSpread();
   renderEBOBLog();
+  renderEBOBDatedHistory();
   updateEBOBLandingSnippet();
   const deal = deals.find(d => d.id === activeDealId);
   if (deal && deal.benchmark === 'EBOB') {
@@ -1015,11 +1102,39 @@ function updateEBOBDisplay() {
 function updateEBOBNextDisplay() {
   if (ebobNextHistory.length === 0) return;
   const latest = ebobNextHistory[ebobNextHistory.length - 1];
+  const prev = ebobNextHistory.length > 1 ? ebobNextHistory[ebobNextHistory.length - 2] : null;
+
   const el = document.getElementById('ebob-next-display');
-  if (el) el.textContent = '$' + latest.price.toFixed(2);
-  drawChart('chart-ebob-next', ebobNextHistory.map(h => ({price: h.price, ts: h.ts})));
+  if (el) {
+    el.textContent = '$' + latest.price.toFixed(2);
+    el.style.color = (!prev || latest.price >= prev.price) ? 'var(--green)' : 'var(--red)';
+    setTimeout(() => { if(el) el.style.color = 'var(--text)'; }, 1500);
+  }
+
+  // OHLC for next month
+  const opens = ebobNextHistory.filter(h => h.type === 'open');
+  const openPrice = opens.length > 0 ? opens[0].price : ebobNextHistory[0].price;
+  const allPrices = ebobNextHistory.map(h => h.price);
+  const highPrice = Math.max.apply(null, allPrices);
+  const lowPrice = Math.min.apply(null, allPrices);
+
+  const metaEl = document.getElementById('ebob-next-meta');
+  if (metaEl && ebobNextHistory.length > 1) {
+    metaEl.style.display = 'flex';
+    const openEl = document.getElementById('ebob-next-open');
+    const highEl = document.getElementById('ebob-next-high');
+    const lowEl = document.getElementById('ebob-next-low');
+    if (openEl) openEl.textContent = '$' + openPrice.toFixed(2);
+    if (highEl) highEl.textContent = '$' + highPrice.toFixed(2);
+    if (lowEl) lowEl.textContent = '$' + lowPrice.toFixed(2);
+  }
+
+  drawChart('chart-ebob-next', ebobNextHistory.map(h => ({price: h.price, ts: (h.type||'') + ' ' + h.ts})));
   updateEBOBSpread();
-  updateSignal('ebob-next', ebobNextHistory.map(h => h.price));
+  updateSignal('ebob-next', allPrices);
+
+  // Update landing snippet
+  updateEBOBLandingSnippet();
 }
 
 function updateEBOBSpread() {
@@ -1160,6 +1275,103 @@ function updateEBOBLandingSnippet() {
   if (snippet) snippet.style.display = (select.value || ebobHistory.length > 0) ? 'block' : 'none';
   
   renderLandingSnippet('ebob-landing-content', deal, price, label);
+}
+
+// ── EBOB HISTORY PERSISTENCE ─────────────────────────────────────────────────
+async function loadICEHistory() {
+  try {
+    const r = await fetch(BACKEND_URL + '/history');
+    if (r.ok) {
+      const d = await r.json();
+      if (d.prompt && d.prompt.length > 0) {
+        julHistory = d.prompt.slice(-60).map(p => ({
+          price: p.price,
+          ts: p.ts ? new Date(p.ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : ''
+        }));
+        drawChart('chart-jul', julHistory);
+        updateSignal('jul', julHistory.map(h => h.price));
+      }
+      if (d.next && d.next.length > 0) {
+        augHistory = d.next.slice(-60).map(p => ({
+          price: p.price,
+          ts: p.ts ? new Date(p.ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : ''
+        }));
+        drawChart('chart-aug', augHistory);
+      }
+    }
+  } catch(e) { console.log('ICE history load error:', e); }
+}
+
+function saveEBOBHistory() {
+  try {
+    fetch(BACKEND_URL + '/ebob-history', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({prompt: ebobHistory, next: ebobNextHistory})
+    }).catch(e => console.log('EBOB save error:', e));
+  } catch(e) {}
+}
+
+async function loadEBOBHistory() {
+  try {
+    const r = await fetch(BACKEND_URL + '/ebob-history');
+    if (r.ok) {
+      const d = await r.json();
+      if (d.prompt && d.prompt.length > 0) {
+        ebobHistory = d.prompt;
+        updateEBOBDisplay();
+      }
+      if (d.next && d.next.length > 0) {
+        ebobNextHistory = d.next;
+        updateEBOBNextDisplay();
+      }
+    }
+  } catch(e) { console.log('EBOB load error:', e); }
+}
+
+// ── EBOB DATED HISTORY LOG ───────────────────────────────────────────────────
+function renderEBOBDatedHistory() {
+  const logEl = document.getElementById('ebob-dated-history');
+  if (!logEl) return;
+
+  // Group all history by date
+  const allHistory = [...ebobHistory.map(h => ({...h, side: 'Prompt'})),
+                      ...ebobNextHistory.map(h => ({...h, side: 'Next'}))];
+
+  if (allHistory.length === 0) {
+    logEl.innerHTML = '<div class="xsmall text-muted">No history yet</div>';
+    return;
+  }
+
+  // Group by date
+  const byDate = {};
+  allHistory.forEach(h => {
+    const key = h.date || 'Today';
+    if (!byDate[key]) byDate[key] = [];
+    byDate[key].push(h);
+  });
+
+  const html = Object.entries(byDate).reverse().map(([date, entries]) => {
+    const prompts = entries.filter(e => e.side === 'Prompt');
+    const nexts = entries.filter(e => e.side === 'Next');
+    const open = prompts.find(e => e.type === 'open');
+    const close = prompts.find(e => e.type === 'close');
+    const intraday = prompts.filter(e => e.type === 'intraday');
+    const high = prompts.length > 0 ? Math.max.apply(null, prompts.map(e => e.price)) : null;
+    const low = prompts.length > 0 ? Math.min.apply(null, prompts.map(e => e.price)) : null;
+
+    return '<div style="margin-bottom:12px;padding:10px;background:rgba(42,63,85,.3);border-radius:8px;border:1px solid var(--border);">' +
+      '<div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:6px;">' + date + '</div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;font-size:11px;">' +
+      (open ? '<span style="color:var(--blue);">Open: $' + open.price.toFixed(2) + '</span>' : '') +
+      (high && low ? '<span style="color:var(--muted);">Range: $' + low.toFixed(2) + ' - $' + high.toFixed(2) + '</span>' : '') +
+      (close ? '<span style="color:var(--amber);">Close: $' + close.price.toFixed(2) + '</span>' : '') +
+      (intraday.length > 0 ? '<span style="color:var(--muted);">' + intraday.length + ' intraday updates</span>' : '') +
+      (nexts.length > 0 ? '<span style="color:var(--muted);">Next: $' + nexts[nexts.length-1].price.toFixed(2) + '</span>' : '') +
+      '</div></div>';
+  }).join('');
+
+  logEl.innerHTML = html;
 }
 
 function checkShowPMSSection() {
