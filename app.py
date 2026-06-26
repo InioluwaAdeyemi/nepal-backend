@@ -1,4 +1,10 @@
-from flask import Flask, jsonify, send_from_directory
+"""
+Nepal Trading Intelligence — Backend
+Scrapes ICE Gasoil prices, persists deals and EBOB history.
+Deploy on Railway.app with a Volume mounted at /data for persistence.
+"""
+
+from flask import Flask, jsonify, send_from_directory, request
 from flask_cors import CORS
 import requests
 from bs4 import BeautifulSoup
@@ -8,13 +14,27 @@ from datetime import datetime
 from collections import deque
 import re
 import os
+import json
+import pathlib
 
 app = Flask(__name__, static_folder="templates")
 CORS(app)
 
+# ── PERSISTENT STORAGE ───────────────────────────────────────────────────────
+# Railway: mount a Volume at /data in your service settings
+# Fallback to /tmp if no volume (data resets on restart but doesn't crash)
+DATA_DIR = "/data" if pathlib.Path("/data").exists() else "/tmp"
+pathlib.Path(DATA_DIR).mkdir(parents=True, exist_ok=True)
+
+DEALS_FILE = os.path.join(DATA_DIR, "nepal_deals.json")
+EBOB_FILE  = os.path.join(DATA_DIR, "nepal_ebob_history.json")
+
+print(f"Data directory: {DATA_DIR}", flush=True)
+
+# ── PRICE STORE ───────────────────────────────────────────────────────────────
 price_store = {
     "prompt": deque(maxlen=500),
-    "next": deque(maxlen=500),
+    "next":   deque(maxlen=500),
     "status": "initialising",
     "source": None,
     "last_update": None,
@@ -26,14 +46,17 @@ HEADERS = {
     "Accept-Language": "en-GB,en;q=0.5",
 }
 
+# ── PRICE SCRAPERS ────────────────────────────────────────────────────────────
 def try_tradingview():
     try:
         payload = {
             "symbols": {"tickers": ["ICEEUR:ULSN2026", "ICEEUR:ULSQ2026"], "query": {"types": []}},
             "columns": ["close", "open", "high", "low", "change_abs"]
         }
-        h = {**HEADERS, "Content-Type": "application/json", "Origin": "https://www.tradingview.com", "Referer": "https://www.tradingview.com/"}
-        r = requests.post("https://scanner.tradingview.com/global/scan", headers=h, json=payload, timeout=10)
+        h = {**HEADERS, "Content-Type": "application/json",
+             "Origin": "https://www.tradingview.com", "Referer": "https://www.tradingview.com/"}
+        r = requests.post("https://scanner.tradingview.com/global/scan",
+                          headers=h, json=payload, timeout=10)
         if r.status_code == 200:
             d = r.json()
             result = {}
@@ -56,7 +79,8 @@ def try_tradingview():
 def try_barchart():
     try:
         url = "https://www.barchart.com/proxies/core-api/v1/quotes/get"
-        params = {"symbols": "LFN26,LFQ26", "fields": "lastPrice,openPrice,highPrice,lowPrice,priceChange", "raw": "1"}
+        params = {"symbols": "LFN26,LFQ26",
+                  "fields": "lastPrice,openPrice,highPrice,lowPrice,priceChange", "raw": "1"}
         h = {**HEADERS, "Referer": "https://www.barchart.com/", "X-Requested-With": "XMLHttpRequest"}
         r = requests.get(url, headers=h, params=params, timeout=10)
         if r.status_code == 200:
@@ -67,7 +91,9 @@ def try_barchart():
                 price = raw.get("lastPrice")
                 symbol = raw.get("symbol", "")
                 if price and 400 < float(price) < 3000:
-                    obj = {"price": float(price), "open": raw.get("openPrice"), "high": raw.get("highPrice"), "low": raw.get("lowPrice"), "change": raw.get("priceChange")}
+                    obj = {"price": float(price), "open": raw.get("openPrice"),
+                           "high": raw.get("highPrice"), "low": raw.get("lowPrice"),
+                           "change": raw.get("priceChange")}
                     if "LFN26" in symbol:
                         result["prompt"] = obj
                     elif "LFQ26" in symbol:
@@ -75,8 +101,6 @@ def try_barchart():
             if result:
                 result["source"] = "Barchart"
                 return result
-        else:
-            print(f"Barchart status: {r.status_code}", flush=True)
     except Exception as e:
         print(f"Barchart error: {e}", flush=True)
     return None
@@ -84,11 +108,13 @@ def try_barchart():
 def try_investing():
     try:
         url = "https://www.investing.com/commodities/london-gas-oil"
-        h = {**HEADERS, "Referer": "https://www.investing.com/", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+        h = {**HEADERS, "Referer": "https://www.investing.com/",
+             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
         r = requests.get(url, headers=h, timeout=12)
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
-            for sel in ['[data-test="instrument-price-last"]', ".text-5xl", "#last_last", '[class*="price-last"]']:
+            for sel in ['[data-test="instrument-price-last"]', ".text-5xl",
+                        "#last_last", '[class*="price-last"]']:
                 el = soup.select_one(sel)
                 if el:
                     price_text = re.sub(r"[^\d.]", "", el.get_text(strip=True).replace(",", ""))
@@ -96,28 +122,29 @@ def try_investing():
                         price = float(price_text)
                         if 400 < price < 3000:
                             return {"prompt": {"price": price}, "source": "Investing.com"}
-        else:
-            print(f"Investing.com status: {r.status_code}", flush=True)
     except Exception as e:
         print(f"Investing.com error: {e}", flush=True)
     return None
 
 def fetch_prices():
     print("Fetching prices...", flush=True)
-    for name, fn in [("TradingView", try_tradingview), ("Barchart", try_barchart), ("Investing.com", try_investing)]:
+    for name, fn in [("TradingView", try_tradingview),
+                     ("Barchart", try_barchart),
+                     ("Investing.com", try_investing)]:
         try:
             result = fn()
             if result:
                 ts = datetime.utcnow().isoformat()
                 if "prompt" in result and result["prompt"]:
                     price_store["prompt"].append({**result["prompt"], "ts": ts})
-                if "next" in result and result["next"]:
+                if "next" in result and result.get("next"):
                     price_store["next"].append({**result["next"], "ts": ts})
                 price_store["status"] = "live"
                 price_store["source"] = result.get("source", name)
                 price_store["last_update"] = ts
                 price_store["error"] = None
-                print(f"[{ts}] OK {name}: {result.get('prompt', {}).get('price', 'N/A')}", flush=True)
+                p = result.get("prompt", {}).get("price", "N/A")
+                print(f"[{ts}] OK {name}: {p}", flush=True)
                 return True
         except Exception as e:
             print(f"[{name}] Error: {e}", flush=True)
@@ -128,29 +155,32 @@ def fetch_prices():
 
 def calculate_signal(prices):
     if len(prices) < 5:
-        return {"label": "Loading", "direction": "neutral", "confidence": 0, "detail": "Building data...", "recommendation": "Gathering price data..."}
+        return {"label": "Loading", "direction": "neutral", "confidence": 0,
+                "detail": "Building data...", "recommendation": "Gathering price data..."}
     recent = [p["price"] for p in list(prices)[-20:]]
     mid = len(recent) // 2
     avg_early = sum(recent[:mid]) / len(recent[:mid])
-    avg_late = sum(recent[mid:]) / len(recent[mid:])
+    avg_late  = sum(recent[mid:]) / len(recent[mid:])
     diff = avg_late - avg_early
     moves = [abs(recent[i] - recent[i-1]) for i in range(1, len(recent))]
     vol = sum(moves) / len(moves) if moves else 0
     pct = (diff / avg_early * 100) if avg_early else 0
     if abs(pct) < 0.05:
         label, direction, confidence = "Neutral", "neutral", 40
-        rec = "➡️ Market neutral — monitor closely"
+        rec = "Market neutral — monitor closely"
     elif diff > 0:
         confidence = min(90, 50 + abs(pct) * 20)
         label = "Strongly Bullish" if abs(pct) > 0.3 else "Bullish"
         direction = "bullish"
-        rec = "⚡ Market trending up — consider triggering soon"
+        rec = "Market trending up — consider triggering soon"
     else:
         confidence = min(90, 50 + abs(pct) * 20)
         label = "Strongly Bearish" if abs(pct) > 0.3 else "Bearish"
         direction = "bearish"
-        rec = "⏳ Market trending down — consider waiting before triggering"
-    return {"label": label, "direction": direction, "confidence": round(confidence), "detail": f"{'Rising' if diff>=0 else 'Falling'} ${abs(diff):.2f} over session · Vol: ${vol:.2f}/tick", "recommendation": rec, "volatility": round(vol, 2)}
+        rec = "Market trending down — consider waiting before triggering"
+    return {"label": label, "direction": direction, "confidence": round(confidence),
+            "detail": f"{'Rising' if diff>=0 else 'Falling'} ${abs(diff):.2f} over session",
+            "recommendation": rec, "volatility": round(vol, 2)}
 
 def price_loop():
     while True:
@@ -160,30 +190,85 @@ def price_loop():
             print(f"Loop error: {e}", flush=True)
         time.sleep(30)
 
+# ── ROUTES ────────────────────────────────────────────────────────────────────
 @app.route("/")
 def dashboard():
     return send_from_directory("templates", "index.html")
 
 @app.route("/health")
 def health():
-    return jsonify({"status": "Nepal Trading Intelligence Backend", "price_status": price_store["status"], "source": price_store["source"], "last_update": price_store["last_update"], "prompt_ticks": len(price_store["prompt"]), "next_ticks": len(price_store["next"])})
+    return jsonify({
+        "status": "Nepal Trading Intelligence Backend",
+        "price_status": price_store["status"],
+        "source": price_store["source"],
+        "last_update": price_store["last_update"],
+        "prompt_ticks": len(price_store["prompt"]),
+        "next_ticks": len(price_store["next"]),
+        "data_dir": DATA_DIR,
+    })
 
 @app.route("/prices")
 def get_prices():
     prompt_list = list(price_store["prompt"])
-    next_list = list(price_store["next"])
+    next_list   = list(price_store["next"])
     latest_prompt = prompt_list[-1] if prompt_list else None
-    latest_next = next_list[-1] if next_list else None
-    spread = round(latest_prompt["price"] - latest_next["price"], 2) if latest_prompt and latest_next else None
-    return jsonify({"status": price_store["status"], "source": price_store["source"], "last_update": price_store["last_update"], "prompt": {**(latest_prompt or {}), "signal": calculate_signal(price_store["prompt"]), "history": [p["price"] for p in prompt_list[-60:]]}, "next": {**(latest_next or {}), "signal": calculate_signal(price_store["next"]), "history": [p["price"] for p in next_list[-60:]]}, "spread": spread, "spread_avg": 12.50, "tick_count": len(prompt_list)})
+    latest_next   = next_list[-1]   if next_list   else None
+    spread = round(latest_prompt["price"] - latest_next["price"], 2) \
+             if latest_prompt and latest_next else None
+    return jsonify({
+        "status":      price_store["status"],
+        "source":      price_store["source"],
+        "last_update": price_store["last_update"],
+        "prompt": {
+            **(latest_prompt or {}),
+            "signal":  calculate_signal(price_store["prompt"]),
+            "history": [p["price"] for p in prompt_list[-60:]],
+        },
+        "next": {
+            **(latest_next or {}),
+            "signal":  calculate_signal(price_store["next"]),
+            "history": [p["price"] for p in next_list[-60:]],
+        },
+        "spread":      spread,
+        "spread_avg":  12.50,
+        "tick_count":  len(prompt_list),
+    })
+
+@app.route("/history")
+def get_history():
+    return jsonify({
+        "prompt": list(price_store["prompt"]),
+        "next":   list(price_store["next"]),
+        "count":  len(price_store["prompt"]),
+    })
 
 @app.route("/signal")
 def get_signal():
     return jsonify(calculate_signal(price_store["prompt"]))
 
-# ── EBOB HISTORY PERSISTENCE ─────────────────────────────────────────────────
-EBOB_FILE = "/tmp/nepal_ebob_history.json"
+# ── DEALS PERSISTENCE ─────────────────────────────────────────────────────────
+@app.route("/deals", methods=["GET"])
+def get_deals():
+    try:
+        if os.path.exists(DEALS_FILE):
+            with open(DEALS_FILE, "r") as f:
+                return jsonify(json.load(f))
+    except Exception as e:
+        print(f"Load deals error: {e}", flush=True)
+    return jsonify({"deals": []})
 
+@app.route("/deals", methods=["POST"])
+def save_deals():
+    try:
+        data = request.get_json()
+        with open(DEALS_FILE, "w") as f:
+            json.dump(data, f)
+        return jsonify({"status": "saved"})
+    except Exception as e:
+        print(f"Save deals error: {e}", flush=True)
+        return jsonify({"status": "error"}), 500
+
+# ── EBOB HISTORY PERSISTENCE ─────────────────────────────────────────────────
 @app.route("/ebob-history", methods=["GET"])
 def get_ebob_history():
     try:
@@ -205,9 +290,10 @@ def save_ebob_history():
         print(f"EBOB save error: {e}", flush=True)
         return jsonify({"status": "error"}), 500
 
-# ── THIS IS THE KEY FIX ──────────────────────────────────────────────────────
-# Gunicorn skips __main__ so we start the background thread at module level
+# ── STARTUP ───────────────────────────────────────────────────────────────────
+# Gunicorn skips __main__ so start background thread at module level
 print("Nepal Trading Intelligence Backend starting...", flush=True)
+print(f"Persistent storage: {DATA_DIR}", flush=True)
 fetch_prices()
 _thread = threading.Thread(target=price_loop, daemon=True)
 _thread.start()
