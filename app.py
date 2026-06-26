@@ -15,21 +15,43 @@ from collections import deque
 import re
 import os
 import json
-import pathlib
 
 app = Flask(__name__, static_folder="templates")
 CORS(app)
 
-# ── PERSISTENT STORAGE ───────────────────────────────────────────────────────
-# Railway: mount a Volume at /data in your service settings
-# Fallback to /tmp if no volume (data resets on restart but doesn't crash)
-DATA_DIR = "/data" if pathlib.Path("/data").exists() else "/tmp"
-pathlib.Path(DATA_DIR).mkdir(parents=True, exist_ok=True)
+# ── REDIS PERSISTENT STORAGE ─────────────────────────────────────────────────
+import redis
 
-DEALS_FILE = os.path.join(DATA_DIR, "nepal_deals.json")
-EBOB_FILE  = os.path.join(DATA_DIR, "nepal_ebob_history.json")
+REDIS_URL = os.environ.get("REDIS_URL", "")
+rdb = None
+if REDIS_URL:
+    try:
+        rdb = redis.from_url(REDIS_URL, decode_responses=True, ssl_cert_reqs=None)
+        rdb.ping()
+        print("Redis connected successfully", flush=True)
+    except Exception as e:
+        print(f"Redis connection failed: {e}", flush=True)
+        rdb = None
+else:
+    print("No REDIS_URL set - data will not persist", flush=True)
 
-print(f"Data directory: {DATA_DIR}", flush=True)
+def redis_get(key, default=None):
+    if not rdb:
+        return default
+    try:
+        val = rdb.get(key)
+        return json.loads(val) if val else default
+    except Exception as e:
+        print(f"Redis get error ({key}): {e}", flush=True)
+        return default
+
+def redis_set(key, value):
+    if not rdb:
+        return
+    try:
+        rdb.set(key, json.dumps(value))
+    except Exception as e:
+        print(f"Redis set error ({key}): {e}", flush=True)
 
 # ── PRICE STORE ───────────────────────────────────────────────────────────────
 price_store = {
@@ -249,20 +271,14 @@ def get_signal():
 # ── DEALS PERSISTENCE ─────────────────────────────────────────────────────────
 @app.route("/deals", methods=["GET"])
 def get_deals():
-    try:
-        if os.path.exists(DEALS_FILE):
-            with open(DEALS_FILE, "r") as f:
-                return jsonify(json.load(f))
-    except Exception as e:
-        print(f"Load deals error: {e}", flush=True)
-    return jsonify({"deals": []})
+    data = redis_get("nepal:deals", {"deals": []})
+    return jsonify(data)
 
 @app.route("/deals", methods=["POST"])
 def save_deals():
     try:
         data = request.get_json()
-        with open(DEALS_FILE, "w") as f:
-            json.dump(data, f)
+        redis_set("nepal:deals", data)
         return jsonify({"status": "saved"})
     except Exception as e:
         print(f"Save deals error: {e}", flush=True)
@@ -271,20 +287,14 @@ def save_deals():
 # ── EBOB HISTORY PERSISTENCE ─────────────────────────────────────────────────
 @app.route("/ebob-history", methods=["GET"])
 def get_ebob_history():
-    try:
-        if os.path.exists(EBOB_FILE):
-            with open(EBOB_FILE, "r") as f:
-                return jsonify(json.load(f))
-    except Exception as e:
-        print(f"EBOB load error: {e}", flush=True)
-    return jsonify({"prompt": [], "next": []})
+    data = redis_get("nepal:ebob", {"prompt": [], "next": []})
+    return jsonify(data)
 
 @app.route("/ebob-history", methods=["POST"])
 def save_ebob_history():
     try:
         data = request.get_json()
-        with open(EBOB_FILE, "w") as f:
-            json.dump(data, f)
+        redis_set("nepal:ebob", data)
         return jsonify({"status": "saved"})
     except Exception as e:
         print(f"EBOB save error: {e}", flush=True)
@@ -293,7 +303,6 @@ def save_ebob_history():
 # ── STARTUP ───────────────────────────────────────────────────────────────────
 # Gunicorn skips __main__ so start background thread at module level
 print("Nepal Trading Intelligence Backend starting...", flush=True)
-print(f"Persistent storage: {DATA_DIR}", flush=True)
 fetch_prices()
 _thread = threading.Thread(target=price_loop, daemon=True)
 _thread.start()
