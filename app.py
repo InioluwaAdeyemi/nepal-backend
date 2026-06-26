@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, send_from_directory, request
+from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
 import requests
 from bs4 import BeautifulSoup
@@ -181,6 +181,30 @@ def get_prices():
 def get_signal():
     return jsonify(calculate_signal(price_store["prompt"]))
 
+# ── EBOB HISTORY PERSISTENCE ─────────────────────────────────────────────────
+EBOB_FILE = "/tmp/nepal_ebob_history.json"
+
+@app.route("/ebob-history", methods=["GET"])
+def get_ebob_history():
+    try:
+        if os.path.exists(EBOB_FILE):
+            with open(EBOB_FILE, "r") as f:
+                return jsonify(json.load(f))
+    except Exception as e:
+        print(f"EBOB load error: {e}", flush=True)
+    return jsonify({"prompt": [], "next": []})
+
+@app.route("/ebob-history", methods=["POST"])
+def save_ebob_history():
+    try:
+        data = request.get_json()
+        with open(EBOB_FILE, "w") as f:
+            json.dump(data, f)
+        return jsonify({"status": "saved"})
+    except Exception as e:
+        print(f"EBOB save error: {e}", flush=True)
+        return jsonify({"status": "error"}), 500
+
 # ── THIS IS THE KEY FIX ──────────────────────────────────────────────────────
 # Gunicorn skips __main__ so we start the background thread at module level
 print("Nepal Trading Intelligence Backend starting...", flush=True)
@@ -188,29 +212,3 @@ fetch_prices()
 _thread = threading.Thread(target=price_loop, daemon=True)
 _thread.start()
 print("Price loop started.", flush=True)
-
-# ── DEAL PERSISTENCE ──────────────────────────────────────────────────────────
-import json
-
-DEALS_FILE = "/tmp/nepal_deals.json"
-
-@app.route("/deals", methods=["GET"])
-def get_deals():
-    try:
-        if os.path.exists(DEALS_FILE):
-            with open(DEALS_FILE, "r") as f:
-                return jsonify(json.load(f))
-    except Exception as e:
-        print(f"Load deals error: {e}", flush=True)
-    return jsonify({"deals": []})
-
-@app.route("/deals", methods=["POST"])
-def save_deals():
-    try:
-        data = request.get_json()
-        with open(DEALS_FILE, "w") as f:
-            json.dump(data, f)
-        return jsonify({"status": "saved"})
-    except Exception as e:
-        print(f"Save deals error: {e}", flush=True)
-        return jsonify({"status": "error"}), 500
