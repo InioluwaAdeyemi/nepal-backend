@@ -19,39 +19,47 @@ import json
 app = Flask(__name__, static_folder="templates")
 CORS(app)
 
-# ── REDIS PERSISTENT STORAGE ─────────────────────────────────────────────────
-import redis
+# ── UPSTASH REST API STORAGE ─────────────────────────────────────────────────
+UPSTASH_URL   = os.environ.get("UPSTASH_REDIS_REST_URL", "").rstrip("/")
+UPSTASH_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "")
 
-REDIS_URL = os.environ.get("REDIS_URL", "")
-rdb = None
-if REDIS_URL:
-    try:
-        rdb = redis.from_url(REDIS_URL, decode_responses=True, ssl_cert_reqs=None)
-        rdb.ping()
-        print("Redis connected successfully", flush=True)
-    except Exception as e:
-        print(f"Redis connection failed: {e}", flush=True)
-        rdb = None
+if UPSTASH_URL and UPSTASH_TOKEN:
+    print(f"Upstash REST configured: {UPSTASH_URL}", flush=True)
 else:
-    print("No REDIS_URL set - data will not persist", flush=True)
+    print("Upstash not configured — data will not persist", flush=True)
 
 def redis_get(key, default=None):
-    if not rdb:
+    if not UPSTASH_URL or not UPSTASH_TOKEN:
         return default
     try:
-        val = rdb.get(key)
-        return json.loads(val) if val else default
+        r = requests.get(
+            f"{UPSTASH_URL}/get/{key}",
+            headers={"Authorization": f"Bearer {UPSTASH_TOKEN}"},
+            timeout=5
+        )
+        if r.status_code == 200:
+            result = r.json().get("result")
+            if result:
+                return json.loads(result)
+        return default
     except Exception as e:
-        print(f"Redis get error ({key}): {e}", flush=True)
+        print(f"Upstash GET error ({key}): {e}", flush=True)
         return default
 
 def redis_set(key, value):
-    if not rdb:
+    if not UPSTASH_URL or not UPSTASH_TOKEN:
         return
     try:
-        rdb.set(key, json.dumps(value))
+        encoded = json.dumps(value)
+        requests.post(
+            f"{UPSTASH_URL}/set/{key}",
+            headers={"Authorization": f"Bearer {UPSTASH_TOKEN}",
+                     "Content-Type": "application/json"},
+            json=encoded,
+            timeout=5
+        )
     except Exception as e:
-        print(f"Redis set error ({key}): {e}", flush=True)
+        print(f"Upstash SET error ({key}): {e}", flush=True)
 
 # ── PRICE STORE ───────────────────────────────────────────────────────────────
 price_store = {
