@@ -674,6 +674,9 @@ let fetchTimer = null, countdownTimer = null;
 
 // --- PERSISTENCE -------------------------------------------------------------
 function saveDeals() {
+  // Always save to localStorage as backup
+  try { localStorage.setItem('nepal_deals', JSON.stringify({deals})); } catch(e) {}
+  // Also save to backend
   fetch(BACKEND_URL + '/deals', {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({deals})
@@ -687,15 +690,34 @@ async function loadDeals() {
       const d = await r.json();
       if (d.deals && d.deals.length > 0) {
         deals = d.deals;
-        renderSidebar();
-        checkShowPMSSection();
-        setTimeout(() => {
-          populateLandingDealSelectors();
-          updateICELandingSnippet();
-        }, 200);
+        console.log('Deals loaded from backend:', deals.length);
+      } else {
+        // Backend empty - restore from localStorage
+        const local = localStorage.getItem('nepal_deals');
+        if (local) {
+          const parsed = JSON.parse(local);
+          if (parsed.deals && parsed.deals.length > 0) {
+            deals = parsed.deals;
+            console.log('Deals restored from localStorage:', deals.length);
+            // Re-save to backend
+            saveDeals();
+          }
+        }
       }
     }
-  } catch(e) { console.log('Load error:',e); }
+  } catch(e) {
+    console.log('Backend load error, trying localStorage:', e);
+    const local = localStorage.getItem('nepal_deals');
+    if (local) {
+      const parsed = JSON.parse(local);
+      if (parsed.deals) deals = parsed.deals;
+    }
+  }
+  if (deals.length > 0) {
+    renderSidebar();
+    checkShowPMSSection();
+    setTimeout(() => { populateLandingDealSelectors(); updateICELandingSnippet(); }, 200);
+  }
 }
 
 // --- LOGIN --------------------------------------------------------------------
@@ -1303,6 +1325,9 @@ async function loadICEHistory() {
 }
 
 function saveEBOBHistory() {
+  // Always save to localStorage
+  try { localStorage.setItem('nepal_ebob', JSON.stringify({prompt: ebobHistory, next: ebobNextHistory})); } catch(e) {}
+  // Also save to backend
   try {
     fetch(BACKEND_URL + '/ebob-history', {
       method: 'POST',
@@ -1320,10 +1345,17 @@ async function loadEBOBHistory() {
       if (d.prompt && d.prompt.length > 0) {
         ebobHistory = d.prompt;
         updateEBOBDisplay();
+      } else {
+        // Try localStorage
+        const local = localStorage.getItem('nepal_ebob');
+        if (local) { const p = JSON.parse(local); if(p.prompt) { ebobHistory = p.prompt; updateEBOBDisplay(); } }
       }
       if (d.next && d.next.length > 0) {
         ebobNextHistory = d.next;
         updateEBOBNextDisplay();
+      } else {
+        const local = localStorage.getItem('nepal_ebob');
+        if (local) { const p = JSON.parse(local); if(p.next) { ebobNextHistory = p.next; updateEBOBNextDisplay(); } }
       }
     }
   } catch(e) { console.log('EBOB load error:', e); }
@@ -1745,14 +1777,14 @@ function addActualCost() {
 
 function updateActualCost(id, field, val) {
   const deal=deals.find(d=>d.id===activeDealId); if(!deal||!deal.actualCosts) return;
-  const cost=deal.actualCosts.find(c=>c.id===id); if(!cost) return;
+  const cost=deal.actualCosts.find(c=>String(c.id)===String(id)); if(!cost) return;
   cost[field]=field==='value'?parseFloat(val)||0:val;
   saveDeals(); updateMargin();
 }
 
 function removeActualCost(id) {
   const deal=deals.find(d=>d.id===activeDealId); if(!deal) return;
-  deal.actualCosts=deal.actualCosts.filter(c=>c.id!==id);
+  deal.actualCosts=deal.actualCosts.filter(c=>String(c.id)!==String(id));
   saveDeals(); renderProfitPanel();
 }
 
@@ -1801,10 +1833,12 @@ function renderProfitPanel() {
   if(deal.actualCosts.length===0) {
     actualStack='<div class="xsmall text-muted mb12">No actual costs entered yet.</div>';
   } else {
-    const actualContainer = document.createElement('div');
+    const actualContainer = document.getElementById('actual-costs-list');
+    actualContainer.innerHTML = '';
     deal.actualCosts.forEach(c => {
       const row = document.createElement('div');
       row.style.cssText = 'display:grid;grid-template-columns:1fr 100px 90px 36px;gap:6px;margin-bottom:6px;align-items:center;';
+      row.dataset.costId = c.id;
       const inp1 = document.createElement('input');
       inp1.value = c.label; inp1.placeholder = 'Cost label';
       inp1.style.cssText = 'font-size:12px;padding:5px 8px;background:var(--mid);border:1px solid var(--border);color:var(--text);border-radius:6px;';
@@ -1818,12 +1852,12 @@ function renderProfitPanel() {
       sel.innerHTML = '<option value="USD"' + (c.currency==='USD'?' selected':'') + '>$/MT</option><option value="LOCAL"' + (c.currency==='LOCAL'?' selected':'') + '>local/ltr</option>';
       sel.onchange = function() { updateActualCost(c.id, 'currency', this.value); };
       const btn = document.createElement('button');
-      btn.textContent = 'x'; btn.style.cssText = 'background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);border-radius:6px;cursor:pointer;padding:5px 8px;';
-      btn.onclick = function() { removeActualCost(c.id); };
+      btn.textContent = 'x'; btn.style.cssText = 'background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.3);border-radius:6px;cursor:pointer;padding:5px 8px;font-weight:600;';
+      btn.onclick = (function(id){ return function() { removeActualCost(id); }; })(c.id);
       row.appendChild(inp1); row.appendChild(inp2); row.appendChild(sel); row.appendChild(btn);
       actualContainer.appendChild(row);
     });
-    actualStack = actualContainer.innerHTML;
+    return; // already rendered directly, skip innerHTML assignment below
   }
   document.getElementById('actual-costs-list').innerHTML=actualStack;
 
@@ -1897,13 +1931,53 @@ function updateMargin() {
   document.getElementById('proj-ngn-summary').innerHTML=hasProj?
     curr+' '+projLocal.toFixed(2)+'/ltr &nbsp;.&nbsp; Rate: '+fx.toLocaleString()+' &nbsp;.&nbsp; '+cf.toLocaleString()+' litres/MT':'';
 
-  // ACTUAL landing
+  // ACTUAL landing — use WAV FX rate from FX schedule if available
   const actualCosts=deal.actualCosts||[];
-  let actUSD=wav||0, actLocal=(wav||0)/cf*fx;
-  actualCosts.forEach(c=>{actUSD+=costToUSD(c.value,c.currency||'USD',fx,cf);actLocal+=costToLocal(c.value,c.currency||'USD',fx,cf);});
-  const hasActual=wav!==null&&actualCosts.length>0;
+  const fxItems=deal.fxSchedule||[];
+  const totalFXusd=fxItems.reduce((s,f)=>s+f.usd,0);
+  const totalFXlocal=fxItems.reduce((s,f)=>s+(f.usd*f.rate),0);
+  const wavFXrate=totalFXusd>0?totalFXlocal/totalFXusd:fx;  // WAV FX from schedule, fall back to deal FX
+
+  // Product cost in local = WAV (USD/MT) / wavFXrate * convFactor = NGN/ltr
+  // Formula: (USD/MT / wavFXrate) gives $/ltr, but we want NGN/ltr
+  // Correct: WAV USD/MT -> NGN/MT = WAV * wavFXrate, then /cf = NGN/ltr
+  let actUSD=wav||0;
+  let actLocal=wav?(wav/cf)*wavFXrate:0;  // product cost in NGN/ltr using WAV FX
+
+  // Also read directly from DOM inputs in case oninput hasn't fired yet
+  const actualCostsList = document.getElementById('actual-costs-list');
+  if (actualCostsList) {
+    const rows = actualCostsList.querySelectorAll('[data-cost-id]');
+    if (rows.length > 0) {
+      // Use DOM values as source of truth
+      rows.forEach(row => {
+        const id = row.dataset.costId;
+        const valInput = row.querySelector('input[type="number"]');
+        const currSelect = row.querySelector('select');
+        const val = parseFloat(valInput?.value) || 0;
+        const curr2 = currSelect?.value || 'USD';
+        actUSD += costToUSD(val, curr2, fx, cf);
+        actLocal += costToLocal(val, curr2, fx, cf);
+        // Also update the deal object
+        const cost = actualCosts.find(c => String(c.id) === String(id));
+        if (cost) { cost.value = val; cost.currency = curr2; }
+      });
+    } else {
+      actualCosts.forEach(c=>{
+        actUSD+=costToUSD(c.value,c.currency||'USD',fx,cf);
+        actLocal+=costToLocal(c.value,c.currency||'USD',fx,cf);
+      });
+    }
+  } else {
+    actualCosts.forEach(c=>{
+      actUSD+=costToUSD(c.value,c.currency||'USD',fx,cf);
+      actLocal+=costToLocal(c.value,c.currency||'USD',fx,cf);
+    });
+  }
+  const hasActual=wav!==null;  // always show if WAV exists
+  const wavFXlabel = totalFXusd>0 ? ' (WAV FX: '+wavFXrate.toFixed(2)+')' : ' (deal FX: '+fx+')';
   document.getElementById('p-landing-actual').textContent=hasActual?'$'+actUSD.toFixed(2)+'/MT':'-';
-  document.getElementById('actual-ngn-summary').innerHTML=hasActual?curr+' '+actLocal.toFixed(2)+'/ltr':'';
+  document.getElementById('actual-ngn-summary').innerHTML=hasActual?curr+' '+actLocal.toFixed(2)+'/ltr'+wavFXlabel:'';
 
   // Sell price
   const sellLocal=parseFloat(document.getElementById('sell-price').value)||null;
