@@ -40,7 +40,11 @@ def redis_get(key, default=None):
         if r.status_code == 200:
             result = r.json().get("result")
             if result:
-                return json.loads(result)
+                try:
+                    return json.loads(result)
+                except Exception:
+                    return json.loads(json.loads(result))  # handle double encoding
+        print(f"Upstash GET ({key}): status={r.status_code}", flush=True)
         return default
     except Exception as e:
         print(f"Upstash GET error ({key}): {e}", flush=True)
@@ -51,13 +55,16 @@ def redis_set(key, value):
         return
     try:
         encoded = json.dumps(value)
-        requests.post(
-            f"{UPSTASH_URL}/set/{key}",
-            headers={"Authorization": f"Bearer {UPSTASH_TOKEN}",
-                     "Content-Type": "application/json"},
-            json=encoded,
+        # Use pipeline command format: SET key value
+        r = requests.post(
+            f"{UPSTASH_URL}/set/{key}/{requests.utils.quote(encoded, safe='')}",
+            headers={"Authorization": f"Bearer {UPSTASH_TOKEN}"},
             timeout=5
         )
+        if r.status_code != 200:
+            print(f"Upstash SET failed ({key}): {r.status_code} {r.text}", flush=True)
+        else:
+            print(f"Upstash SET ok ({key})", flush=True)
     except Exception as e:
         print(f"Upstash SET error ({key}): {e}", flush=True)
 
@@ -224,6 +231,15 @@ def price_loop():
 @app.route("/")
 def dashboard():
     return send_from_directory("templates", "index.html")
+
+@app.route("/test-redis")
+def test_redis():
+    try:
+        redis_set("nepal:test", {"ping": "pong", "ts": str(datetime.utcnow())})
+        result = redis_get("nepal:test", {})
+        return jsonify({"upstash_url": UPSTASH_URL[:30]+"...", "write_read_test": result})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 @app.route("/health")
 def health():
