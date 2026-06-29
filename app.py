@@ -32,19 +32,17 @@ def redis_get(key, default=None):
     if not UPSTASH_URL or not UPSTASH_TOKEN:
         return default
     try:
-        r = requests.get(
-            f"{UPSTASH_URL}/get/{key}",
-            headers={"Authorization": f"Bearer {UPSTASH_TOKEN}"},
+        r = requests.post(
+            f"{UPSTASH_URL}",
+            headers={"Authorization": f"Bearer {UPSTASH_TOKEN}",
+                     "Content-Type": "application/json"},
+            json=["GET", key],
             timeout=5
         )
         if r.status_code == 200:
             result = r.json().get("result")
             if result:
-                try:
-                    return json.loads(result)
-                except Exception:
-                    return json.loads(json.loads(result))  # handle double encoding
-        print(f"Upstash GET ({key}): status={r.status_code}", flush=True)
+                return json.loads(result)
         return default
     except Exception as e:
         print(f"Upstash GET error ({key}): {e}", flush=True)
@@ -55,16 +53,17 @@ def redis_set(key, value):
         return
     try:
         encoded = json.dumps(value)
-        # Use pipeline command format: SET key value
         r = requests.post(
-            f"{UPSTASH_URL}/set/{key}/{requests.utils.quote(encoded, safe='')}",
-            headers={"Authorization": f"Bearer {UPSTASH_TOKEN}"},
+            f"{UPSTASH_URL}",
+            headers={"Authorization": f"Bearer {UPSTASH_TOKEN}",
+                     "Content-Type": "application/json"},
+            json=["SET", key, encoded],
             timeout=5
         )
-        if r.status_code != 200:
-            print(f"Upstash SET failed ({key}): {r.status_code} {r.text}", flush=True)
-        else:
+        if r.status_code == 200:
             print(f"Upstash SET ok ({key})", flush=True)
+        else:
+            print(f"Upstash SET failed ({key}): {r.status_code} {r.text}", flush=True)
     except Exception as e:
         print(f"Upstash SET error ({key}): {e}", flush=True)
 
