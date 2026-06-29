@@ -39,10 +39,18 @@ def redis_get(key, default=None):
             json=["GET", key],
             timeout=5
         )
+        print(f"Upstash GET ({key}): status={r.status_code} body={r.text[:200]}", flush=True)
         if r.status_code == 200:
             result = r.json().get("result")
-            if result:
-                return json.loads(result)
+            if result is None:
+                return default
+            # result could be a string (JSON-encoded) or already parsed
+            if isinstance(result, str):
+                try:
+                    return json.loads(result)
+                except Exception:
+                    return default
+            return result
         return default
     except Exception as e:
         print(f"Upstash GET error ({key}): {e}", flush=True)
